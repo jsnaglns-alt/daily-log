@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>개인 일일 통합 기록장</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --saved-bg: #e9edf2;
+      --saved-border: #cbd5e1;
+      --new-bg: #eff6ff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-light: #eff6ff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #ef4444;
+      --success: #10b981;
+      --gray-btn: #94a3b8;
+      --search-hit: #fef08a;
+      --search-border: #eab308;
+    }
+
+    * { box-sizing: border-box; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+    body { margin: 0; padding: 20px; background-color: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1080px; margin: 0 auto; }
+
+    .calendar-card, .card {
+      background: var(--card); padding: 20px; border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); margin-bottom: 16px;
+      transition: background-color 0.2s, border-color 0.2s;
+    }
+
+    .card.is-saved, .sub-box.is-saved, .nap-row.is-saved, .workout-card-item.is-saved, .work-block.is-saved, .book-card-row.is-saved {
+      background-color: var(--saved-bg); border-color: var(--saved-border);
+    }
+
+    .meal-slot-box { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; transition: background-color 0.2s, border-color 0.2s; }
+    .meal-slot-box.is-saved { background-color: var(--saved-bg); border-color: var(--saved-border); }
+    .meal-slot-box.is-dirty, .card.is-dirty, .workout-card-item.is-dirty, .work-block.is-dirty, .book-card-row.is-dirty, .nap-row.is-dirty {
+      background-color: var(--new-bg); border-color: #93c5fd;
+    }
+
+    .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
+    .calendar-header h1 { margin: 0; font-size: 1.35rem; }
+    .month-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .month-title { font-size: 1.15rem; font-weight: bold; min-width: 115px; text-align: center; }
+
+    .search-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .search-input-wrap { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 220px; }
+    .search-input-wrap input { padding: 7px 10px; font-size: 0.9rem; }
+    .other-months-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.82rem; }
+    .other-month-chip {
+      background: #fef9c3; color: #854d0e; border: 1px solid #facc15;
+      border-radius: 999px; padding: 3px 10px; font-weight: bold; cursor: pointer;
+    }
+    .other-month-chip:hover { background: #fef08a; }
+
+    .calendar-legend {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; padding: 0 2px;
+    }
+    .cal-dot-item { display: inline-flex; align-items: center; gap: 5px; }
+    .cal-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .cal-dot.workout { background: #2563eb; }
+    .cal-dot.book { background: #10b981; }
+    .cal-dot.work { background: #f97316; }
+
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+    .weekday { font-size: 0.85rem; font-weight: bold; color: var(--muted); padding: 6px 0; }
+    .weekday.sun { color: var(--danger); }
+    .weekday.sat { color: var(--primary); }
+
+    .day-cell {
+      border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 6px; min-height: 62px;
+      cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      background: #ffffff; transition: all 0.15s;
+    }
+    .day-cell:hover { border-color: var(--primary); background: #f8fafc; }
+    .day-cell.empty { border: none; background: transparent; cursor: default; }
+    .day-cell.sun .day-num { color: var(--danger); }
+    .day-cell.sat .day-num { color: var(--primary); }
+    .day-cell.has-record { background-color: #f8fafc; border-color: #cbd5e1; }
+    .day-cell.search-match { background-color: var(--search-hit) !important; border-color: var(--search-border) !important; }
+    .day-top { display: flex; align-items: center; gap: 4px; }
+    .today-tag { font-size: 0.7rem; font-weight: bold; color: var(--danger); }
+    .day-cell.selected { background-color: var(--primary) !important; border-color: var(--primary) !important; color: #ffffff !important; }
+    .day-cell.selected .day-num, .day-cell.selected .today-tag { color: #ffffff !important; }
+    .day-num { font-size: 0.95rem; font-weight: bold; }
+    .day-bottom { display: flex; align-items: center; gap: 3px; min-height: 14px; flex-wrap: wrap; justify-content: center; }
+    .day-cell.selected .cal-dot { box-shadow: 0 0 0 1px #ffffff; }
+    .search-tag { font-size: 0.64rem; font-weight: bold; background: #0f172a; color: #fde047; border-radius: 4px; padding: 0 4px; line-height: 1.35; }
+
+    .selected-banner {
+      background: var(--primary-light); border: 1px solid #bfdbfe; color: var(--primary);
+      padding: 10px 16px; border-radius: 8px; font-weight: bold; margin-bottom: 16px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+
+    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.9rem; outline: none; background: #ffffff; width: 100%;
+    }
+    .time-select-wrap { position: relative; }
+    select.time-5 { max-height: 155px; overflow-y: auto; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+
+    .card h2 {
+      margin-top: 0; margin-bottom: 14px; font-size: 1.1rem;
+      border-bottom: 2px solid rgba(148, 163, 184, 0.25); padding-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .card.section-collapsed h2 { margin-bottom: 0; border-bottom-color: transparent; padding-bottom: 0; }
+    .section-title-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .section-toggle-btn {
+      background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;
+      padding: 2px 8px; font-size: 0.82rem; line-height: 1.3; border-radius: 6px;
+    }
+    .section-toggle-btn:hover { background: #e2e8f0; }
+    .record-status-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.74rem; font-weight: bold; padding: 2px 8px; border-radius: 999px;
+    }
+    .record-status-pill.has-data { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .record-status-pill.empty { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .card.section-collapsed .section-body { display: none; }
+
+    .header-btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+    .sub-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 12px; }
+    .nap-row { display: grid; grid-template-columns: 1fr 1fr 95px 38px; gap: 8px; align-items: end; margin-bottom: 8px; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff; }
+    .nap-field { display: flex; flex-direction: column; gap: 3px; }
+    .nap-field label { font-size: 0.74rem; font-weight: bold; color: var(--muted); }
+
+    .sleep-workout-strip {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+      background: #eff6ff; border: 1px solid #bfdbfe; font-size: 0.9rem;
+    }
+    .manual-workout-input-wrap { display: inline-flex; align-items: center; gap: 6px; }
+    .manual-workout-input-wrap input { width: 96px; padding: 5px 8px; font-size: 0.88rem; }
+
+    .sleep-chart-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-top: 12px; }
+    .sleep-chart-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .sleep-avg-pill { background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe; border-radius: 999px; padding: 4px 12px; font-size: 0.84rem; font-weight: bold; }
+    .sleep-range-btns { display: flex; gap: 6px; }
+    .btn-range { background: #e2e8f0; color: var(--text); padding: 5px 11px; font-size: 0.82rem; }
+    .btn-range.active { background: var(--primary); color: #ffffff; }
+    .sleep-chart-scroll { width: 100%; overflow-x: auto; }
+    .sleep-legend { display: flex; gap: 14px; font-size: 0.78rem; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-swatch { width: 12px; height: 6px; border-radius: 2px; display: inline-block; }
+
+    .meal-quick-row { display: flex; gap: 6px; margin-bottom: 6px; }
+
+    .workout-layout { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
+    .body-map-box { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; position: sticky; top: 14px; }
+    .body-map-figures { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .body-figure { text-align: center; }
+    .body-figure-title { font-size: 0.88rem; font-weight: 800; letter-spacing: 0.08em; color: #0f172a; margin-bottom: 4px; }
+    .muscle-base { fill: #cbd5e1; stroke: #334155; stroke-width: 1.4; opacity: 0.45; transition: all 0.2s ease; }
+    .body-outline { fill: #e8e2d5; stroke: #334155; stroke-width: 1.6; }
+    .muscle-base.hit { opacity: 1; stroke: #0f172a; stroke-width: 2; filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.55)); }
+    .muscle-base.hit-chest { fill: #ea580c; }
+    .muscle-base.hit-back { fill: #0d9488; }
+    .muscle-base.hit-shoulder { fill: #f97316; }
+    .muscle-base.hit-arm { fill: #eab308; }
+    .muscle-base.hit-core { fill: #84cc16; }
+    .muscle-base.hit-glute { fill: #d97706; }
+    .muscle-base.hit-leg { fill: #8b5cf6; }
+    .muscle-base.hit-calf { fill: #0284c7; }
+
+    .map-progress-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 8px; }
+    .map-total-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.84rem; font-weight: bold; }
+    .part-progress-list { display: flex; flex-direction: column; gap: 6px; }
+    .part-progress-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; }
+    .part-progress-head { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: bold; margin-bottom: 4px; }
+    .active-parts-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .part-chip { background: #0f172a; color: #ffffff; border-radius: 999px; padding: 2px 9px; font-size: 0.74rem; font-weight: bold; }
+
+    .workout-cards-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .workout-card-item {
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .workout-card-top { display: grid; grid-template-columns: 32px 0.9fr 1.25fr 32px; gap: 6px; align-items: center; }
+    .btn-toggle { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 4px 0; font-size: 0.82rem; width: 32px; }
+    .workout-card-body { display: flex; flex-direction: column; gap: 8px; }
+    .workout-card-item.collapsed .workout-card-body { display: none; }
+
+    .workout-target-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .target-input { background-color: #e2e8f0 !important; border-color: #94a3b8 !important; color: #334155 !important; }
+    .mini-lbl { font-size: 0.72rem; color: var(--muted); font-weight: bold; margin-bottom: 2px; display: block; }
+
+    .actual-entries-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .actual-entry-row {
+      display: grid; grid-template-columns: 1fr 1fr 1fr 30px; gap: 6px; align-items: end;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px;
+    }
+    .actual-entry-row input { padding: 6px 8px; font-size: 0.85rem; }
+
+    .pct-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .pct-bar { flex: 1; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .pct-fill { height: 100%; background: var(--success); transition: width 0.2s; }
+    .pct-text { font-size: 0.75rem; font-weight: bold; color: #0f172a; min-width: 112px; text-align: right; }
+
+    .work-block { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+    .work-main-row { display: grid; grid-template-columns: 105px 110px 1.15fr 1.45fr auto 38px; gap: 8px; align-items: center; }
+
+    .photo-hint { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+    .attachments-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .attach-chip { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: #f8fafc; max-width: 340px; }
+    .attach-chip img { width: 56px; height: 42px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #cbd5e1; }
+    .attach-placeholder { width: 56px; height: 42px; border-radius: 4px; background: #e2e8f0; color: var(--muted); font-size: 0.68rem; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+    .attach-info { min-width: 0; flex: 1; }
+    .attach-path { font-size: 0.78rem; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .attach-status { font-size: 0.7rem; color: var(--muted); }
+    .attach-status.matched { color: var(--success); }
+
+    .book-card-row { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+    .book-top-grid { display: grid; grid-template-columns: 2fr 110px 120px 38px; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .book-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .progress-bar { width: 100%; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+    .progress-fill { height: 100%; background: var(--primary); transition: width 0.2s; }
+
+    @media (max-width: 920px) {
+      .workout-layout { grid-template-columns: 1fr; }
+      .body-map-box { position: static; }
+      .grid-4 { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 760px) {
+      .grid-2, .grid-4, .workout-cards-grid, .workout-target-grid, .actual-entry-row, .nap-row, .work-main-row, .book-top-grid { grid-template-columns: 1fr; }
+    }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.85rem; font-weight: bold; color: var(--muted); }
+
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.9rem; font-weight: bold; transition: background 0.2s; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-gray { background: var(--gray-btn); color: #ffffff; }
+    .btn-gray:hover { background: #64748b; }
+    .btn-outline { background: #e2e8f0; color: var(--text); }
+    .btn-outline:hover { background: #cbd5e1; }
+    .btn-add { background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe; padding: 5px 10px; font-size: 0.84rem; }
+    .btn-manage { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 5px 10px; font-size: 0.84rem; }
+    .btn-del { background: #fee2e2; color: var(--danger); padding: 6px 9px; text-align: center; }
+
+    .actions-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-top: 20px; margin-bottom: 40px; }
+    .actions-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge { font-size: 0.88rem; color: var(--primary); font-weight: bold; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; justify-content: center; align-items: center; z-index: 200; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: #ffffff; width: 100%; max-width: 740px; border-radius: 12px; padding: 20px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
+    .modal-header h3 { margin: 0; font-size: 1.15rem; }
+
+    .meal-add-grid, .preset-add-box, .book-form-grid, .manage-item, .preset-item, .meal-item { display: grid; gap: 8px; margin-bottom: 8px; }
+    .meal-add-grid { grid-template-columns: 110px 1fr 1fr auto; }
+    .preset-add-box { grid-template-columns: 150px 1fr auto; }
+    .book-form-grid { grid-template-columns: 2fr 1fr 1fr 100px auto; align-items: end; }
+    .manage-item { grid-template-columns: 1.7fr 1fr 1fr 82px auto auto; align-items: center; background: #f8fafc; padding: 8px; border-radius: 8px; }
+    .preset-item { grid-template-columns: 130px 1fr auto auto auto auto; align-items: center; background: #f8fafc; padding: 6px 8px; border-radius: 8px; }
+    .meal-item { grid-template-columns: 105px 1fr 1fr auto auto; align-items: center; background: #f8fafc; padding: 6px 8px; border-radius: 8px; }
+
+    .list-scroll { max-height: 310px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+    .status-toast { position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: white; padding: 12px 20px; border-radius: 8px; font-size: 0.9rem; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 300; }
+    .status-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 상단 월간 달력 + 키워드 검색 -->
+    <div class="calendar-card">
+      <div class="calendar-header">
+        <h1>📓 개인 일일 통합 기록장</h1>
+        <div class="month-nav">
+          <button class="btn-outline" onclick="changeMonth(-1)">◀ 이전 달</button>
+          <span class="month-title" id="monthTitle"></span>
+          <button class="btn-outline" onclick="changeMonth(1)">다음 달 ▶</button>
+          <button class="btn-outline" onclick="goToday()" style="font-size:0.82rem;">오늘</button>
+        </div>
+      </div>
+
+      <div class="search-bar">
+        <div class="search-input-wrap">
+          <input type="text" id="calendarSearchInput" placeholder="키워드 검색 (식단, 운동, 현장/배달, 책, 메모, 사진경로)" oninput="onSearchChange()" />
+          <button type="button" class="btn-outline" style="padding:7px 11px; font-size:0.82rem; white-space:nowrap;" onclick="clearSearch()">초기화</button>
+        </div>
+        <div class="other-months-wrap" id="otherMonthsSearchResult"></div>
+      </div>
+
+      <div class="calendar-legend">
+        <span class="cal-dot-item"><span class="cal-dot workout"></span>운동</span>
+        <span class="cal-dot-item"><span class="cal-dot book"></span>독서</span>
+        <span class="cal-dot-item"><span class="cal-dot work"></span>업무·현장·배달</span>
+      </div>
+
+      <div class="calendar-grid">
+        <div class="weekday sun">일</div><div class="weekday">월</div><div class="weekday">화</div>
+        <div class="weekday">수</div><div class="weekday">목</div><div class="weekday">금</div><div class="weekday sat">토</div>
+      </div>
+      <div class="calendar-grid" id="calendarDays" style="margin-top: 6px;"></div>
+    </div>
+
+    <div class="selected-banner">
+      <span id="selectedDateLabel">선택된 날짜: </span>
+      <span style="font-size: 0.82rem; font-weight: normal;">● 섹션 접기/펼치기 · 기록 유무 표시 · 저장된 칸은 회색</span>
+    </div>
+
+    <!-- 1. 수면 + 운동시간 통합 + 차트 -->
+    <section class="card" id="sleepCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('sleepCard', this)" title="접기/펼치기">▾</button>
+          <span>⏰ 기상 · 취침 · 추가 수면 및 운동시간</span>
+          <span class="record-status-pill empty" id="statusSleep">미기록</span>
+        </span>
+        <span class="badge" id="sleepSummary"></span>
+      </h2>
+      <div class="section-body">
+        <div class="grid-2">
+          <div class="field time-select-wrap">
+            <label for="wakeTime">기상 시간 (당일 ~ 다음날 오전)</label>
+            <select id="wakeTime" class="time-5" onfocus="expandFive(this)" onblur="collapseFive(this)" onchange="collapseFive(this); markDirty();"></select>
+          </div>
+          <div class="field time-select-wrap">
+            <label for="sleepTime">취침 시간 (당일 ~ 다음날 오전)</label>
+            <select id="sleepTime" class="time-5" onfocus="expandFive(this)" onblur="collapseFive(this)" onchange="collapseFive(this); markDirty();"></select>
+          </div>
+        </div>
+
+        <div class="sub-box" id="napSubBox">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+            <strong style="font-size:0.92rem;">💤 추가 수면 기록</strong>
+            <button type="button" class="btn-add" onclick="addNapRow({}, true)">+ 추가 수면 기록</button>
+          </div>
+          <div id="napList"></div>
+        </div>
+
+        <div class="sleep-workout-strip">
+          <div class="manual-workout-input-wrap">
+            <strong>🏋️ 오늘 운동시간 직접 입력:</strong>
+            <input type="number" min="0" id="manualWorkoutMinutes" placeholder="분 입력" oninput="markDirty()" />
+            <span>분</span>
+          </div>
+          <div><strong>🎯 오늘 운동 목표 달성률:</strong> <span id="sleepCardWorkoutGoal" class="badge">-</span></div>
+        </div>
+
+        <div class="sleep-chart-box">
+          <div class="sleep-chart-top">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:0.94rem;">📈 수면시간 & 운동시간 추이</strong>
+              <span class="sleep-avg-pill" id="sleepAvgSummary">평균: -</span>
+            </div>
+            <div class="sleep-range-btns">
+              <button type="button" class="btn-range active" id="btnRange7" onclick="setSleepChartRange(7)">주단위 (7일)</button>
+              <button type="button" class="btn-range" id="btnRange30" onclick="setSleepChartRange(30)">월단위 (30일)</button>
+            </div>
+          </div>
+          <div class="sleep-chart-scroll" id="sleepChartContainer"></div>
+          <div class="sleep-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#2563eb;"></span>총 수면시간(h)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f97316;"></span>운동시간(분 환산 막대)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span>수면 평균선</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 식단 -->
+    <section class="card" id="mealCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('mealCard', this)" title="접기/펼치기">▾</button>
+          <span>🍽️ 식단 기록</span>
+          <span class="record-status-pill empty" id="statusMeal">미기록</span>
+        </span>
+        <button type="button" class="btn-manage" onclick="openMealModal()">🍜 음식/식당 관리 (추가/수정/삭제)</button>
+      </h2>
+      <div class="section-body">
+        <div class="grid-4">
+          <div class="meal-slot-box" id="mealBoxBreakfast">
+            <div class="field">
+              <label for="breakfast">아침</label>
+              <div class="meal-quick-row"><select class="meal-preset-select" data-target="breakfast" onchange="applyMealPreset(this)"></select></div>
+              <textarea id="breakfast" rows="2" placeholder="예: 현미밥, 된장국" oninput="markDirty()"></textarea>
+            </div>
+          </div>
+          <div class="meal-slot-box" id="mealBoxLunch">
+            <div class="field">
+              <label for="lunch">점심</label>
+              <div class="meal-quick-row"><select class="meal-preset-select" data-target="lunch" onchange="applyMealPreset(this)"></select></div>
+              <textarea id="lunch" rows="2" placeholder="예: 제육볶음 백반" oninput="markDirty()"></textarea>
+            </div>
+          </div>
+          <div class="meal-slot-box" id="mealBoxDinner">
+            <div class="field">
+              <label for="dinner">저녁</label>
+              <div class="meal-quick-row"><select class="meal-preset-select" data-target="dinner" onchange="applyMealPreset(this)"></select></div>
+              <textarea id="dinner" rows="2" placeholder="예: 소고기 구이" oninput="markDirty()"></textarea>
+            </div>
+          </div>
+          <div class="meal-slot-box" id="mealBoxLateNight">
+            <div class="field">
+              <label for="lateNight">야식</label>
+              <div class="meal-quick-row"><select class="meal-preset-select" data-target="lateNight" onchange="applyMealPreset(this)"></select></div>
+              <textarea id="lateNight" rows="2" placeholder="예: 치킨, 맥주" oninput="markDirty()"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 운동 -->
+    <section class="card" id="workoutCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('workoutCard', this)" title="접기/펼치기">▾</button>
+          <span>💪 운동 기록</span>
+          <span class="record-status-pill empty" id="statusWorkout">미기록</span>
+        </span>
+        <div class="header-btns">
+          <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.84rem;" onclick="toggleAllWorkouts(false)">모두 접기</button>
+          <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.84rem;" onclick="toggleAllWorkouts(true)">모두 펼치기</button>
+          <button type="button" class="btn-manage" onclick="openPresetModal()">⚙️ 운동 종목 관리</button>
+          <button type="button" class="btn-add" onclick="addWorkoutRow({}, true, false)">+ 운동 기록 추가</button>
+        </div>
+      </h2>
+
+      <div class="section-body">
+        <div class="workout-layout">
+          <div class="body-map-box">
+            <div class="body-map-figures">
+              <div class="body-figure">
+                <div class="body-figure-title">FRONT</div>
+                <svg width="124" height="208" viewBox="0 0 136 226" aria-label="근육 인체도 전면">
+                  <path class="body-outline" d="M68 10 C56 10 51 20 52 33 L56 42 L34 52 C22 58 16 74 12 104 L6 138 L14 143 L24 108 L30 88 L32 126 L42 126 L44 172 L42 212 L56 212 L60 170 L68 148 L76 170 L80 212 L94 212 L92 172 L94 126 L104 126 L106 88 L112 108 L122 143 L130 138 L124 104 C120 74 114 58 102 52 L80 42 L84 33 C85 20 80 10 68 10 Z" />
+                  <path class="muscle-base" data-zone="chest_upper" d="M44 54 Q68 48 92 54 L88 68 L48 68 Z" />
+                  <path class="muscle-base" data-zone="chest_lower" d="M48 68 L88 68 L84 82 Q68 88 52 82 Z" />
+                  <path class="muscle-base" data-zone="shoulder_front" d="M35 55 Q24 61 21 76 L35 76 Z" />
+                  <path class="muscle-base" data-zone="shoulder_front" d="M101 55 Q112 61 115 76 L101 76 Z" />
+                  <path class="muscle-base" data-zone="arm_front" d="M21 78 L34 78 L27 126 L15 124 Z" />
+                  <path class="muscle-base" data-zone="arm_front" d="M115 78 L102 78 L109 126 L121 124 Z" />
+                  <rect class="muscle-base" data-zone="core" x="54" y="84" width="13" height="12" rx="2" />
+                  <rect class="muscle-base" data-zone="core" x="69" y="84" width="13" height="12" rx="2" />
+                  <rect class="muscle-base" data-zone="core" x="55" y="99" width="12" height="12" rx="2" />
+                  <rect class="muscle-base" data-zone="core" x="69" y="99" width="12" height="12" rx="2" />
+                  <rect class="muscle-base" data-zone="core" x="56" y="114" width="11" height="12" rx="2" />
+                  <rect class="muscle-base" data-zone="core" x="69" y="114" width="11" height="12" rx="2" />
+                  <path class="muscle-base" data-zone="leg_front" d="M45 134 L65 134 L61 174 L48 172 Z" />
+                  <path class="muscle-base" data-zone="leg_front" d="M71 134 L91 134 L88 172 L75 174 Z" />
+                  <path class="muscle-base" data-zone="calf_front" d="M49 177 L60 177 L57 207 L47 207 Z" />
+                  <path class="muscle-base" data-zone="calf_front" d="M76 177 L87 177 L89 207 L79 207 Z" />
+                </svg>
+              </div>
+              <div class="body-figure">
+                <div class="body-figure-title">BACK</div>
+                <svg width="124" height="208" viewBox="0 0 136 226" aria-label="근육 인체도 후면">
+                  <path class="body-outline" d="M68 10 C56 10 51 20 52 33 L56 42 L34 52 C22 58 16 74 12 104 L6 138 L14 143 L24 108 L30 88 L32 126 L42 126 L44 172 L42 212 L56 212 L60 170 L68 148 L76 170 L80 212 L94 212 L92 172 L94 126 L104 126 L106 88 L112 108 L122 143 L130 138 L124 104 C120 74 114 58 102 52 L80 42 L84 33 C85 20 80 10 68 10 Z" />
+                  <path class="muscle-base" data-zone="back_upper" d="M59 42 L77 42 L94 62 L83 96 L53 96 L42 62 Z" />
+                  <path class="muscle-base" data-zone="back_lower" d="M55 98 L81 98 L79 121 L57 121 Z" />
+                  <path class="muscle-base" data-zone="shoulder_back" d="M35 55 Q24 61 21 76 L35 76 Z" />
+                  <path class="muscle-base" data-zone="shoulder_back" d="M101 55 Q112 61 115 76 L101 76 Z" />
+                  <path class="muscle-base" data-zone="arm_back" d="M21 78 L34 78 L27 126 L15 124 Z" />
+                  <path class="muscle-base" data-zone="arm_back" d="M115 78 L102 78 L109 126 L121 124 Z" />
+                  <path class="muscle-base" data-zone="glute" d="M45 122 Q68 128 91 122 L89 144 Q68 150 47 144 Z" />
+                  <path class="muscle-base" data-zone="leg_back" d="M47 147 L65 147 L62 174 L49 174 Z" />
+                  <path class="muscle-base" data-zone="leg_back" d="M71 147 L89 147 L87 174 L74 174 Z" />
+                  <path class="muscle-base" data-zone="calf_back" d="M49 177 L61 177 L58 206 L47 206 Z" />
+                  <path class="muscle-base" data-zone="calf_back" d="M75 177 L87 177 L89 206 L78 206 Z" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="map-progress-box">
+              <div class="map-total-row">
+                <span>전체 합산 진행률</span>
+                <span class="badge" id="mapTotalPct">-</span>
+              </div>
+              <div class="progress-bar" style="margin-bottom:0;"><div class="progress-fill" id="mapTotalFill" style="width:0%; background:var(--success);"></div></div>
+              <div class="part-progress-list" id="mapPartProgressList"></div>
+            </div>
+            <div class="active-parts-chips" id="activeMuscleChips"><span style="font-size:0.8rem; color:var(--muted);">기록된 부위 없음</span></div>
+          </div>
+
+          <div class="workout-cards-grid" id="workoutList"></div>
+        </div>
+      </div>
+
+      <datalist id="bodyPartSuggestions">
+        <option value="가슴 상부"></option><option value="가슴 하부"></option><option value="가슴"></option>
+        <option value="등 상부"></option><option value="등 하부"></option><option value="등"></option>
+        <option value="어깨"></option><option value="팔"></option><option value="코어/복근"></option>
+        <option value="하체"></option><option value="둔근"></option><option value="유산소"></option><option value="전신"></option>
+      </datalist>
+    </section>
+
+    <!-- 4. 업무 / 현장 / 배달 -->
+    <section class="card" id="workCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('workCard', this)" title="접기/펼치기">▾</button>
+          <span>🚚 업무 · 현장 · 배달 기록</span>
+          <span class="record-status-pill empty" id="statusWork">미기록</span>
+        </span>
+        <div class="header-btns">
+          <span class="badge" id="photoFolderStatus">photos 폴더 미연결</span>
+          <button type="button" class="btn-manage" onclick="document.getElementById('photoFolderPicker').click()">📁 photos 폴더 연결</button>
+          <input type="file" id="photoFolderPicker" webkitdirectory directory multiple accept="image/*" style="display:none;" onchange="handlePhotoFolderPick(event)" />
+          <button type="button" class="btn-add" onclick="addWorkRow({}, true)">+ 항목 추가</button>
+        </div>
+      </h2>
+      <div class="section-body">
+        <div class="photo-hint">원본 사진은 <code>daily_log.html</code> 옆 <code>photos/YYYY-MM-DD/파일명.jpg</code>에 보관하세요.</div>
+        <div id="workList"></div>
+      </div>
+    </section>
+
+    <!-- 5. 독서 -->
+    <section class="card" id="bookCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('bookCard', this)" title="접기/펼치기">▾</button>
+          <span>📚 독서 기록</span>
+          <span class="record-status-pill empty" id="statusBook">미기록</span>
+        </span>
+        <div class="header-btns">
+          <button type="button" class="btn-manage" onclick="openBookModal()">📖 책 관리 (추가/수정/삭제)</button>
+          <button type="button" class="btn-add" onclick="addBookLogRow({}, true)">+ 오늘 독서 추가</button>
+        </div>
+      </h2>
+      <div class="section-body">
+        <div id="bookList"></div>
+      </div>
+    </section>
+
+    <!-- 6. 메모 + 사진 연결 -->
+    <section class="card" id="memoCard">
+      <h2>
+        <span class="section-title-group">
+          <button type="button" class="section-toggle-btn" onclick="toggleSectionCard('memoCard', this)" title="접기/펼치기">▾</button>
+          <span>📝 기타 메모</span>
+          <span class="record-status-pill empty" id="statusMemo">미기록</span>
+        </span>
+        <div class="header-btns">
+          <button type="button" class="btn-manage" onclick="document.getElementById('memoPhotoInput').click()">📎 메모 사진 연결</button>
+          <input type="file" id="memoPhotoInput" accept="image/*" multiple style="display:none;" onchange="handleMemoPhotos(this)" />
+        </div>
+      </h2>
+      <div class="section-body">
+        <div class="field">
+          <textarea id="memo" rows="3" placeholder="오늘의 특이사항이나 내일 할 일을 간단히 적어두세요." oninput="markDirty()"></textarea>
+        </div>
+        <div class="attachments-wrap" id="memoAttachmentsWrap"></div>
+      </div>
+    </section>
+
+    <!-- 백업 / 복원 / 저장 -->
+    <div class="actions-bar">
+      <div class="actions-group">
+        <button class="btn-outline" onclick="exportJSON()">⬇️ 전체 백업(JSON)</button>
+        <button class="btn-outline" onclick="document.getElementById('restoreFile').click()">⬆️ 백업 복원(JSON)</button>
+        <input type="file" id="restoreFile" accept=".json,application/json" style="display:none;" onchange="importJSON(event)" />
+        <button class="btn-outline" onclick="exportCSV()">📊 엑셀(CSV)</button>
+      </div>
+      <button id="saveBtn" class="btn-gray" onclick="saveRecord()">💾 오늘 기록 저장하기</button>
+    </div>
+  </div>
+
+  <!-- 모달들 -->
+  <div class="modal-backdrop" id="mealModal">
+    <div class="modal">
+      <div class="modal-header"><h3>🍜 자주 먹는 음식 / 식당 관리</h3><button class="btn-outline" style="padding: 4px 10px;" onclick="closeMealModal()">닫기 ✕</button></div>
+      <div class="meal-add-grid">
+        <select id="newMealSlot"><option value="공용">공용</option><option value="아침">아침</option><option value="점심">점심</option><option value="저녁">저녁</option><option value="야식">야식</option></select>
+        <input type="text" id="newMealRestaurant" placeholder="식당 이름" /><input type="text" id="newMealFood" placeholder="음식 이름" />
+        <button class="btn-primary" onclick="addMealPreset()">추가</button>
+      </div>
+      <div class="list-scroll" id="mealPresetList"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="presetModal">
+    <div class="modal">
+      <div class="modal-header"><h3>⚙️ 나만의 운동 종목 관리 (순서변경/추가/수정/삭제)</h3><button class="btn-outline" style="padding: 4px 10px;" onclick="closePresetModal()">닫기 ✕</button></div>
+      <div class="preset-add-box">
+        <input type="text" id="newPresetPart" list="bodyPartSuggestions" placeholder="부위 직접입력 (예: 가슴 상부)" />
+        <input type="text" id="newPresetName" placeholder="새 운동 이름" />
+        <button class="btn-primary" onclick="addPreset()">추가</button>
+      </div>
+      <div class="list-scroll" id="presetList"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="bookModal">
+    <div class="modal">
+      <div class="modal-header"><h3>📖 독서 책 관리 (추가 / 수정 / 삭제)</h3><button class="btn-outline" style="padding: 4px 10px;" onclick="closeBookModal()">닫기 ✕</button></div>
+      <div class="book-form-grid">
+        <div class="field"><label>책 제목</label><input type="text" id="newBookTitle" placeholder="책 제목" /></div>
+        <div class="field"><label>시작일</label><input type="date" id="newBookStart" /></div>
+        <div class="field"><label>목표일</label><input type="date" id="newBookTarget" /></div>
+        <div class="field"><label>전체 쪽수</label><input type="number" min="1" id="newBookPages" placeholder="320" /></div>
+        <button class="btn-primary" onclick="addBookCatalog()">추가</button>
+      </div>
+      <div class="list-scroll" id="bookCatalogList"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="previewModal" onclick="this.classList.remove('open')">
+    <div class="modal" style="max-width: 820px; background: #0f172a;" onclick="event.stopPropagation()">
+      <div class="modal-header" style="border-color:#334155; color:#fff;">
+        <h3 id="previewTitle">첨부 이미지 미리보기</h3>
+        <button class="btn-outline" style="padding: 4px 10px;" onclick="document.getElementById('previewModal').classList.remove('open')">닫기 ✕</button>
+      </div>
+      <img id="previewImg" src="" alt="미리보기" style="max-height: 72vh; object-fit: contain; border-radius: 8px;" />
+    </div>
+  </div>
+
+  <div class="status-toast" id="toast">저장되었습니다.</div>
+
+  <script>
+    const MAIN_STORAGE_KEY = 'personal_daily_logs_master';
+    const LEGACY_KEYS = ['personal_daily_logs_v4', 'personal_daily_logs_v3', 'personal_daily_logs_v2', 'personal_daily_logs_v1'];
+    const PRESET_KEY = 'personal_workout_presets_master';
+    const BOOKS_KEY = 'personal_books_catalog_master';
+    const MEALS_KEY = 'personal_meal_presets_master';
+
+    const DEFAULT_PRESETS = [
+      { id: 1, part: '가슴 상부', name: '인클라인 벤치프레스' },
+      { id: 2, part: '가슴 하부', name: '디클라인 덤벨프레스' },
+      { id: 3, part: '등 상부', name: '풀업(턱걸이)' },
+      { id: 4, part: '하체', name: '스쿼트' },
+      { id: 5, part: '어깨', name: '오버헤드프레스' },
+      { id: 6, part: '코어/복근', name: '플랭크' },
+      { id: 7, part: '유산소', name: '러닝 / 트레드밀' }
+    ];
+    const DEFAULT_MEALS = [
+      { id: 1, slot: '아침', restaurant: '집밥', food: '현미밥, 된장국, 계란후라이' },
+      { id: 2, slot: '점심', restaurant: '동네식당', food: '제육볶음 백반' },
+      { id: 3, slot: '저녁', restaurant: '집밥', food: '소고기 구이, 샐러드' },
+      { id: 4, slot: '야식', restaurant: '배달', food: '치킨, 맥주' }
+    ];
+
+    const sessionPhotoMap = new Map();
+    const sessionObjectUrls = [];
+    let currentMemoAttachments = [];
+
+    function formatDateStr(dateObj) {
+      return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+    }
+    function shiftDateStr(dateStr, offsetDays) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + offsetDays);
+      return formatDateStr(d);
+    }
+
+    const todayStr = formatDateStr(new Date());
+    let selectedDate = todayStr;
+    let currentYear = new Date().getFullYear();
+    let currentMonth = new Date().getMonth();
+    let sleepChartRange = 7;
+    let searchKeyword = '';
+    let lastSavedSnapshot = '';
+
+    function toggleSectionCard(cardId, btn) {
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      const collapsed = card.classList.toggle('section-collapsed');
+      if (btn) btn.textContent = collapsed ? '▸' : '▾';
+    }
+
+    function setRecordStatusPill(elId, hasData) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.classList.toggle('has-data', hasData);
+      el.classList.toggle('empty', !hasData);
+      el.textContent = hasData ? '기록 있음' : '미기록';
+    }
+
+    function updateSectionStatusPills(cur) {
+      const data = cur || collectCurrentFormData();
+      setRecordStatusPill('statusSleep', Boolean(data.wakeTime || data.sleepTime || (data.naps && data.naps.length) || data.workoutMinutesManual));
+      setRecordStatusPill('statusMeal', Boolean(data.breakfast || data.lunch || data.dinner || data.lateNight));
+      setRecordStatusPill('statusWorkout', Boolean(data.workouts && data.workouts.length));
+      setRecordStatusPill('statusWork', Boolean(data.works && data.works.length));
+      setRecordStatusPill('statusBook', Boolean(data.books && data.books.length));
+      setRecordStatusPill('statusMemo', Boolean((data.memo && data.memo.trim()) || (data.memoAttachments && data.memoAttachments.length)));
+    }
+
+    function migrateAllLegacyData() {
+      const masterLogs = JSON.parse(localStorage.getItem(MAIN_STORAGE_KEY) || '{}');
+      let updated = false;
+      LEGACY_KEYS.forEach(key => {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        try {
+          const oldData = JSON.parse(raw);
+          Object.entries(oldData).forEach(([date, rec]) => {
+            if (!masterLogs[date] && rec) { masterLogs[date] = normalizeRecordSchema(rec, date); updated = true; }
+          });
+        } catch (_) {}
+      });
+      if (updated) localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(masterLogs));
+      if (!localStorage.getItem(PRESET_KEY)) localStorage.setItem(PRESET_KEY, JSON.stringify(DEFAULT_PRESETS));
+      if (!localStorage.getItem(BOOKS_KEY)) localStorage.setItem(BOOKS_KEY, JSON.stringify([]));
+      if (!localStorage.getItem(MEALS_KEY)) localStorage.setItem(MEALS_KEY, JSON.stringify(DEFAULT_MEALS));
+    }
+
+    function normalizeAttachmentRef(att, dateStr) {
+      if (!att) return null;
+      const fileName = att.fileName || att.name || 'photo.jpg';
+      return { fileName, relPath: att.relPath || `photos/${dateStr || selectedDate}/${fileName}` };
+    }
+
+    function normalizeWorkoutItem(w) {
+      let entries = Array.isArray(w.entries) ? w.entries : [];
+      if (!entries.length && (w.weight || w.reps || w.sets)) {
+        entries = [{ weight: w.weight || '', reps: w.reps || '', sets: w.sets || '' }];
+      }
+      return {
+        part: w.part || '', name: w.name || '',
+        targetWeight: w.targetWeight || '', targetReps: w.targetReps || '', targetSets: w.targetSets || '',
+        entries: entries.map(e => ({ weight: e.weight || '', reps: e.reps || '', sets: e.sets || '' }))
+      };
+    }
+
+    function normalizeRecordSchema(rec, dateStr) {
+      if (!rec || typeof rec !== 'object') return {};
+      return {
+        wakeTime: rec.wakeTime || '', sleepTime: rec.sleepTime || '',
+        naps: Array.isArray(rec.naps) ? rec.naps.map(n => ({ start: n.start || '', end: n.end || '' })) : [],
+        workoutMinutesManual: rec.workoutMinutesManual ?? '',
+        breakfast: rec.breakfast || '', lunch: rec.lunch || '', dinner: rec.dinner || '', lateNight: rec.lateNight || '',
+        workouts: (rec.workouts || []).map(normalizeWorkoutItem),
+        works: (rec.works || []).map(w => ({ hour: w.hour || '', type: w.type || '업무', place: w.place || '', detail: w.detail || '', attachments: (w.attachments || []).map(a => normalizeAttachmentRef(a, dateStr)).filter(Boolean) })),
+        books: (rec.books || []).map(b => ({ bookId: b.bookId || '', currentPage: b.currentPage || b.progress || '', note: b.note || b.title || '' })),
+        memo: rec.memo || '',
+        memoAttachments: (rec.memoAttachments || []).map(a => normalizeAttachmentRef(a, dateStr)).filter(Boolean)
+      };
+    }
+
+    window.onload = () => {
+      migrateAllLegacyData();
+      populateTimeOptions();
+      refreshMealPresetDropdowns();
+      renderCalendar();
+      loadRecord();
+    };
+
+    function expandFive(sel) { sel.size = 5; }
+    function collapseFive(sel) { sel.size = 1; }
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function getAllData() { return JSON.parse(localStorage.getItem(MAIN_STORAGE_KEY) || '{}'); }
+    function getPresets() { return JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); }
+    function savePresets(list) { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); }
+    function getBooksCatalog() { return JSON.parse(localStorage.getItem(BOOKS_KEY) || '[]'); }
+    function saveBooksCatalog(list) { localStorage.setItem(BOOKS_KEY, JSON.stringify(list)); }
+    function getMealPresets() { return JSON.parse(localStorage.getItem(MEALS_KEY) || '[]'); }
+    function saveMealPresets(list) { localStorage.setItem(MEALS_KEY, JSON.stringify(list)); }
+
+    function timeToMinutes(val) {
+      if (!val) return null;
+      if (val.startsWith('+1:')) { const [h, m] = val.slice(3).split(':').map(Number); return 1440 + h * 60 + m; }
+      const [h, m] = val.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function buildHourOptionsHtml(selectedHour) {
+      let html = '<option value="">시간 선택</option>';
+      for (let h = 0; h < 24; h++) {
+        const val = `${String(h).padStart(2, '0')}:00`;
+        html += `<option value="${val}" ${selectedHour === val ? 'selected' : ''}>${String(h).padStart(2, '0')}시</option>`;
+      }
+      return html;
+    }
+
+    function populateTimeOptions() {
+      let dayHtml = '<option value="">-- 시간 선택 --</option>';
+      for (let h = 0; h < 24; h++) {
+        for (let m of [0, 30]) {
+          const val = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+          const dh = h === 0 ? 12 : (h > 12 ? h - 12 : h);
+          const lbl = `${h < 12 ? '오전' : '오후'} ${dh}:${String(m).padStart(2, '0')} (${val})`;
+          dayHtml += `<option value="${val}">${lbl}</option>`;
+        }
+      }
+      let nextDayHtml = '';
+      for (let h = 0; h < 12; h++) {
+        for (let m of [0, 30]) {
+          const val = `+1:${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+          const dh = h === 0 ? 12 : h;
+          nextDayHtml += `<option value="${val}">다음날 오전 ${dh}:${String(m).padStart(2, '0')} (${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')})</option>`;
+        }
+      }
+      document.getElementById('wakeTime').innerHTML = dayHtml + nextDayHtml;
+      document.getElementById('sleepTime').innerHTML = dayHtml + nextDayHtml;
+      window.SLEEP_TIME_OPTIONS_HTML = dayHtml + nextDayHtml;
+      window.WAKE_TIME_OPTIONS_HTML = dayHtml + nextDayHtml;
+    }
+
+    function refreshMealPresetDropdowns() {
+      const meals = getMealPresets();
+      document.querySelectorAll('.meal-preset-select').forEach(sel => {
+        const map = { breakfast: '아침', lunch: '점심', dinner: '저녁', lateNight: '야식' };
+        const filtered = meals.filter(m => m.slot === '공용' || m.slot === map[sel.dataset.target]);
+        sel.innerHTML = '<option value="">-- 자주 먹는 음식/식당 --</option>' +
+          filtered.map(m => `<option value="${escapeHtml(m.restaurant ? `[${m.restaurant}] ${m.food}` : m.food)}">${escapeHtml(m.restaurant ? `[${m.restaurant}] ${m.food}` : m.food)}</option>`).join('');
+      });
+    }
+    function applyMealPreset(sel) {
+      if (!sel.value) return;
+      const target = document.getElementById(sel.dataset.target);
+      target.value = target.value ? `${target.value}, ${sel.value}` : sel.value;
+      sel.value = ''; markDirty();
+    }
+    function openMealModal() { renderMealPresetList(); document.getElementById('mealModal').classList.add('open'); }
+    function closeMealModal() { document.getElementById('mealModal').classList.remove('open'); refreshMealPresetDropdowns(); }
+    function renderMealPresetList() {
+      const wrap = document.getElementById('mealPresetList'); wrap.innerHTML = '';
+      getMealPresets().forEach(item => {
+        const row = document.createElement('div'); row.className = 'meal-item';
+        const slots = ['공용', '아침', '점심', '저녁', '야식'].map(s => `<option value="${s}" ${item.slot === s ? 'selected' : ''}>${s}</option>`).join('');
+        row.innerHTML = `<select id="m-slot-${item.id}">${slots}</select><input type="text" id="m-rest-${item.id}" value="${escapeHtml(item.restaurant)}" /><input type="text" id="m-food-${item.id}" value="${escapeHtml(item.food)}" /><button class="btn-add" onclick="updateMealPreset(${item.id})">수정</button><button class="btn-del" style="padding:6px 10px;" onclick="deleteMealPreset(${item.id})">삭제</button>`;
+        wrap.appendChild(row);
+      });
+    }
+    function addMealPreset() {
+      const slot = document.getElementById('newMealSlot').value, restaurant = document.getElementById('newMealRestaurant').value.trim(), food = document.getElementById('newMealFood').value.trim();
+      if (!restaurant && !food) return alert('식당 이름 또는 음식 이름을 입력하세요.');
+      const list = getMealPresets(); list.push({ id: Date.now(), slot, restaurant, food }); saveMealPresets(list);
+      document.getElementById('newMealRestaurant').value = ''; document.getElementById('newMealFood').value = ''; renderMealPresetList();
+    }
+    function updateMealPreset(id) {
+      const list = getMealPresets(); const idx = list.findIndex(m => m.id === id); if (idx === -1) return;
+      list[idx].slot = document.getElementById(`m-slot-${id}`).value; list[idx].restaurant = document.getElementById(`m-rest-${id}`).value.trim(); list[idx].food = document.getElementById(`m-food-${id}`).value.trim();
+      saveMealPresets(list); renderMealPresetList();
+    }
+    function deleteMealPreset(id) { if (!confirm('삭제하시겠습니까?')) return; saveMealPresets(getMealPresets().filter(m => m.id !== id)); renderMealPresetList(); }
+
+    function diffMinutes(start, end) {
+      if (!start || !end) return 0;
+      const sMin = timeToMinutes(start); let eMin = timeToMinutes(end);
+      if (sMin === null || eMin === null) return 0;
+      if (eMin <= sMin) eMin += 1440;
+      return eMin - sMin;
+    }
+    function formatMinutes(mins) {
+      if (!mins || mins <= 0) return '0분';
+      const h = Math.floor(mins / 60), m = mins % 60;
+      return m ? `${h}시간 ${m}분` : `${h}시간`;
+    }
+    function calcMainSleepMinutesForDate(dateStr, allData, overrideCur) {
+      const curRec = (dateStr === selectedDate && overrideCur) ? overrideCur : allData[dateStr];
+      const prevDateStr = shiftDateStr(dateStr, -1);
+      const prevRec = (prevDateStr === selectedDate && overrideCur) ? overrideCur : allData[prevDateStr];
+      const wakeTime = curRec ? curRec.wakeTime : '';
+      const prevSleepTime = prevRec ? prevRec.sleepTime : '';
+      if (!wakeTime || !prevSleepTime) return 0;
+      const wakeMin = timeToMinutes(wakeTime);
+      let prevSleepMin = timeToMinutes(prevSleepTime);
+      if (prevSleepTime.startsWith('+1:') && !wakeTime.startsWith('+1:')) prevSleepMin -= 1440;
+      let diff = wakeMin - prevSleepMin;
+      if (diff < 0) diff += 1440;
+      return diff;
+    }
+    function calcRecordSleepMinutes(dateStr, allData, overrideCur) {
+      const curRec = (dateStr === selectedDate && overrideCur) ? overrideCur : allData[dateStr];
+      const mainMins = calcMainSleepMinutesForDate(dateStr, allData, overrideCur);
+      const napMins = curRec && Array.isArray(curRec.naps) ? curRec.naps.reduce((acc, n) => acc + diffMinutes(n.start, n.end), 0) : 0;
+      return mainMins + napMins;
+    }
+    function calcRecordWorkoutMinutes(rec) {
+      if (!rec) return 0;
+      const manual = Number(rec.workoutMinutesManual);
+      return (rec.workoutMinutesManual !== '' && rec.workoutMinutesManual !== undefined && !Number.isNaN(manual)) ? Math.max(0, manual) : 0;
+    }
+
+    function computeWorkoutProgress(workouts) {
+      const groups = new Map();
+      const partTotals = new Map();
+
+      (workouts || []).forEach(w => {
+        const part = (w.part || '').trim();
+        const name = (w.name || '').trim();
+        const key = `${part.toLowerCase()}||${name.toLowerCase()}`;
+        if (!name && !part) return;
+
+        if (!groups.has(key)) {
+          groups.set(key, {
+            part, actualVol: 0, actualRepsSets: 0, actualSets: 0, actualReps: 0,
+            targetWeight: 0, targetReps: 0, targetSets: 0
+          });
+        }
+        const g = groups.get(key);
+        const entries = Array.isArray(w.entries) ? w.entries : [];
+        entries.forEach(e => {
+          const wt = Number(e.weight) || 0;
+          const reps = Number(e.reps) || 0;
+          const sets = Number(e.sets) || 0;
+          g.actualVol += (wt > 0 ? wt : 1) * reps * sets;
+          g.actualRepsSets += reps * sets;
+          g.actualSets += sets;
+          g.actualReps += reps;
+        });
+        if (Number(w.targetWeight) > g.targetWeight) g.targetWeight = Number(w.targetWeight);
+        if (Number(w.targetReps) > g.targetReps) g.targetReps = Number(w.targetReps);
+        if (Number(w.targetSets) > g.targetSets) g.targetSets = Number(w.targetSets);
+      });
+
+      const groupResult = new Map();
+      groups.forEach((g, key) => {
+        let pct = null, label = '목표 미입력';
+        if (g.targetWeight > 0 && g.targetReps > 0 && g.targetSets > 0) {
+          const targetVol = g.targetWeight * g.targetReps * g.targetSets;
+          pct = Math.round((g.actualVol / targetVol) * 100);
+          label = `합산 ${pct}% (${g.actualVol}/${targetVol})`;
+        } else if (g.targetReps > 0 && g.targetSets > 0) {
+          const targetRS = g.targetReps * g.targetSets;
+          pct = Math.round((g.actualRepsSets / targetRS) * 100);
+          label = `합산 ${pct}% (${g.actualRepsSets}/${targetRS})`;
+        } else if (g.targetSets > 0) {
+          pct = Math.round((g.actualSets / g.targetSets) * 100);
+          label = `세트 ${pct}% (${g.actualSets}/${g.targetSets})`;
+        } else if (g.targetReps > 0) {
+          pct = Math.round((g.actualReps / g.targetReps) * 100);
+          label = `횟수 ${pct}% (${g.actualReps}/${g.targetReps})`;
+        }
+        groupResult.set(key, { pct, label });
+
+        if (pct !== null && g.part) {
+          if (!partTotals.has(g.part)) partTotals.set(g.part, { sum: 0, count: 0 });
+          const pt = partTotals.get(g.part);
+          pt.sum += pct; pt.count++;
+        }
+      });
+
+      const partResult = new Map();
+      partTotals.forEach((pt, part) => {
+        partResult.set(part, Math.round(pt.sum / pt.count));
+      });
+
+      const validGroupPcts = Array.from(groupResult.values()).filter(v => v.pct !== null).map(v => v.pct);
+      const totalPct = validGroupPcts.length ? Math.round(validGroupPcts.reduce((a, b) => a + b, 0) / validGroupPcts.length) : null;
+      return { groupResult, partResult, totalPct, validCount: validGroupPcts.length };
+    }
+
+    function addNapRow(data = { start: '', end: '' }, isNew = false) {
+      const row = document.createElement('div');
+      row.className = 'nap-row' + (isNew ? ' is-dirty' : '');
+      row.innerHTML = `
+        <div class="nap-field"><label>취침시간</label><select class="nap-start time-5" onfocus="expandFive(this)" onblur="collapseFive(this)" onchange="collapseFive(this); markDirty();">${window.SLEEP_TIME_OPTIONS_HTML}</select></div>
+        <div class="nap-field"><label>기상시간</label><select class="nap-end time-5" onfocus="expandFive(this)" onblur="collapseFive(this)" onchange="collapseFive(this); markDirty();">${window.WAKE_TIME_OPTIONS_HTML}</select></div>
+        <span class="badge nap-dur" style="text-align:center; padding-bottom:8px;">0분</span>
+        <button type="button" class="btn-del" onclick="this.parentElement.remove(); markDirty();">✕</button>
+      `;
+      row.querySelector('.nap-start').value = data.start || '';
+      row.querySelector('.nap-end').value = data.end || '';
+      document.getElementById('napList').appendChild(row);
+      calcSleepSummary(); markDirty();
+    }
+
+    function calcSleepSummary() {
+      const cur = collectCurrentFormData();
+      const allData = getAllData();
+      const mainMins = calcMainSleepMinutesForDate(selectedDate, allData, cur);
+      let napTotal = 0;
+      document.querySelectorAll('#napList .nap-row').forEach(row => {
+        const d = diffMinutes(row.querySelector('.nap-start').value, row.querySelector('.nap-end').value);
+        napTotal += d; row.querySelector('.nap-dur').textContent = d ? formatMinutes(d) : '0분';
+      });
+      const workoutMins = calcRecordWorkoutMinutes(cur);
+      const parts = [`본 수면 ${formatMinutes(mainMins)}`];
+      if (napTotal) parts.push(`추가 ${formatMinutes(napTotal)}`);
+      parts.push(`총 수면 ${formatMinutes(mainMins + napTotal)}`, `운동 ${workoutMins}분`);
+      document.getElementById('sleepSummary').textContent = parts.join(' · ');
+
+      const prog = computeWorkoutProgress(cur.workouts);
+      document.getElementById('sleepCardWorkoutGoal').textContent = prog.totalPct !== null
+        ? `평균 ${prog.totalPct}% (${prog.validCount}종목)`
+        : '목표 미입력';
+
+      renderSleepChart();
+    }
+
+    function setSleepChartRange(days) {
+      sleepChartRange = days;
+      document.getElementById('btnRange7').classList.toggle('active', days === 7);
+      document.getElementById('btnRange30').classList.toggle('active', days === 30);
+      renderSleepChart();
+    }
+
+    function renderSleepChart() {
+      const container = document.getElementById('sleepChartContainer'), avgPill = document.getElementById('sleepAvgSummary');
+      if (!container) return;
+      const allData = getAllData(), cur = collectCurrentFormData(), baseDate = new Date(selectedDate + 'T00:00:00'), points = [];
+      for (let i = sleepChartRange - 1; i >= 0; i--) {
+        const d = new Date(baseDate); d.setDate(baseDate.getDate() - i);
+        const dateStr = formatDateStr(d);
+        const mins = calcRecordSleepMinutes(dateStr, allData, cur);
+        const rec = dateStr === selectedDate ? cur : allData[dateStr];
+        const wMins = calcRecordWorkoutMinutes(rec);
+        points.push({ dateStr, label: `${d.getMonth() + 1}/${d.getDate()}`, hours: +(mins / 60).toFixed(1), mins, wMins });
+      }
+      const valid = points.filter(p => p.mins > 0);
+      const avgMins = valid.length ? Math.round(valid.reduce((s, p) => s + p.mins, 0) / valid.length) : 0;
+      avgPill.textContent = valid.length ? `과거 ${sleepChartRange}일 수면 평균: ${formatMinutes(avgMins)}` : `과거 ${sleepChartRange}일 수면 평균: 기록 없음`;
+      const maxHours = Math.max(10, ...points.map(p => p.hours), ...points.map(p => +(p.wMins / 30).toFixed(1)), +(avgMins / 60).toFixed(1));
+      const barW = sleepChartRange === 7 ? 74 : 28, gap = sleepChartRange === 7 ? 18 : 8;
+      const leftPad = 36, topPad = 18, chartH = 145, bottomPad = 28;
+      const totalW = leftPad + points.length * (barW + gap) + 12, totalH = topPad + chartH + bottomPad;
+      const avgY = topPad + chartH - ((avgMins / 60) / maxHours) * chartH;
+      let svg = `<svg width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}" style="display:block; min-width:100%;">`;
+      [0, 0.5, 1].forEach(r => {
+        const y = topPad + chartH - chartH * r;
+        svg += `<line x1="${leftPad}" y1="${y}" x2="${totalW - 6}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />`;
+        svg += `<text x="${leftPad - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#64748b">${(maxHours * r).toFixed(0)}h</text>`;
+      });
+      points.forEach((p, idx) => {
+        const x = leftPad + idx * (barW + gap) + 4;
+        const sH = Math.max(0, (p.hours / maxHours) * chartH), sY = topPad + chartH - sH;
+        const wH = Math.max(0, Math.min(chartH, (p.wMins / 30) / maxHours * chartH)), wY = topPad + chartH - wH;
+        const isSel = p.dateStr === selectedDate, halfW = Math.max(6, (barW - 12) / 2);
+        svg += `<g style="cursor:pointer;" onclick="jumpToDate('${p.dateStr}')">`;
+        svg += `<rect x="${x}" y="${sY}" width="${halfW}" height="${Math.max(sH, 2)}" rx="3" fill="${isSel ? '#1d4ed8' : (p.mins > 0 ? '#60a5fa' : '#e2e8f0')}"><title>${p.dateStr} 수면: ${formatMinutes(p.mins)}</title></rect>`;
+        svg += `<rect x="${x + halfW + 2}" y="${wY}" width="${halfW}" height="${p.wMins > 0 ? Math.max(wH, 2) : 0}" rx="3" fill="#f97316"><title>${p.dateStr} 운동: ${p.wMins}분</title></rect>`;
+        if (sleepChartRange === 7 && (p.mins > 0 || p.wMins > 0)) svg += `<text x="${x + halfW}" y="${Math.min(sY, wY) - 4}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#1e293b">${p.hours}h/${p.wMins}m</text>`;
+        if (sleepChartRange === 7 || idx % 3 === 0 || isSel) svg += `<text x="${x + halfW}" y="${topPad + chartH + 16}" text-anchor="middle" font-size="10" fill="${isSel ? '#2563eb' : '#64748b'}" font-weight="${isSel ? 'bold' : 'normal'}">${p.label}</text>`;
+        svg += `</g>`;
+      });
+      if (valid.length > 0) svg += `<line x1="${leftPad}" y1="${avgY}" x2="${totalW - 6}" y2="${avgY}" stroke="#10b981" stroke-width="2" stroke-dasharray="5,4" />`;
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    function recordMatchesKeyword(rec, kw) {
+      if (!kw || !rec) return false;
+      const catalog = getBooksCatalog();
+      const parts = [
+        rec.breakfast, rec.lunch, rec.dinner, rec.lateNight, rec.memo,
+        ...(rec.memoAttachments || []).map(a => `${a.fileName || ''} ${a.relPath || ''}`),
+        ...(rec.workouts || []).map(w => `${w.part || ''} ${w.name || ''}`),
+        ...(rec.works || []).map(w => `${w.hour || ''} ${w.type || ''} ${w.place || ''} ${w.detail || ''} ${(w.attachments || []).map(a => `${a.fileName || ''} ${a.relPath || ''}`).join(' ')}`),
+        ...(rec.books || []).map(b => { const bk = catalog.find(x => String(x.id) === String(b.bookId)); return `${bk ? bk.title : ''} ${b.note || ''}`; })
+      ];
+      return parts.join(' ').toLowerCase().includes(kw);
+    }
+    function onSearchChange() { searchKeyword = document.getElementById('calendarSearchInput').value.trim().toLowerCase(); renderCalendar(); }
+    function clearSearch() { document.getElementById('calendarSearchInput').value = ''; searchKeyword = ''; renderCalendar(); }
+    function renderOtherMonthsSearchChips() {
+      const wrap = document.getElementById('otherMonthsSearchResult');
+      if (!searchKeyword) { wrap.innerHTML = ''; return; }
+      const allData = getAllData(), curYM = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`, monthFirstDate = new Map();
+      Object.keys(allData).sort().forEach(dateStr => {
+        if (!recordMatchesKeyword(allData[dateStr], searchKeyword)) return;
+        const ym = dateStr.slice(0, 7);
+        if (ym !== curYM && !monthFirstDate.has(ym)) monthFirstDate.set(ym, dateStr);
+      });
+      wrap.innerHTML = monthFirstDate.size
+        ? `<span style="font-weight:bold; color:#854d0e;">타월 일치:</span>` + Array.from(monthFirstDate.entries()).map(([ym, firstDate]) => `<button type="button" class="other-month-chip" onclick="jumpToDate('${firstDate}')">${ym}</button>`).join('')
+        : `<span style="color:var(--muted);">다른 월 일치 없음</span>`;
+    }
+
+    function jumpToDate(dateStr) { selectedDate = dateStr; const [y, m] = dateStr.split('-').map(Number); currentYear = y; currentMonth = m - 1; renderCalendar(); loadRecord(); }
+    function changeMonth(offset) { currentMonth += offset; if (currentMonth < 0) { currentMonth = 11; currentYear--; } else if (currentMonth > 11) { currentMonth = 0; currentYear++; } renderCalendar(); }
+    function goToday() { const now = new Date(); currentYear = now.getFullYear(); currentMonth = now.getMonth(); selectedDate = formatDateStr(now); renderCalendar(); loadRecord(); }
+    function getRecordDots(rec) {
+      if (!rec) return { hasWorkout: false, hasBook: false, hasWork: false };
+      return {
+        hasWorkout: (Array.isArray(rec.workouts) && rec.workouts.some(w => w.part || w.name || (w.entries && w.entries.some(e => e.weight || e.reps || e.sets)))) || Boolean(rec.workoutMinutesManual),
+        hasBook: Array.isArray(rec.books) && rec.books.some(b => b.bookId || b.currentPage || b.note),
+        hasWork: Array.isArray(rec.works) && rec.works.some(w => w.hour || w.place || w.detail || (w.attachments && w.attachments.length))
+      };
+    }
+    function renderCalendar() {
+      document.getElementById('monthTitle').textContent = `${currentYear}년 ${currentMonth + 1}월`;
+      const grid = document.getElementById('calendarDays'); grid.innerHTML = '';
+      const firstDay = new Date(currentYear, currentMonth, 1).getDay(), lastDate = new Date(currentYear, currentMonth + 1, 0).getDate(), allData = getAllData();
+      for (let i = 0; i < firstDay; i++) { const e = document.createElement('div'); e.className = 'day-cell empty'; grid.appendChild(e); }
+      for (let day = 1; day <= lastDate; day++) {
+        const dObj = new Date(currentYear, currentMonth, day), dateStr = formatDateStr(dObj), dow = dObj.getDay();
+        const cell = document.createElement('div'); cell.className = 'day-cell';
+        if (dow === 0) cell.classList.add('sun'); if (dow === 6) cell.classList.add('sat'); if (dateStr === selectedDate) cell.classList.add('selected');
+        const rec = allData[dateStr];
+        const dots = getRecordDots(rec);
+        const hasAny = dots.hasWorkout || dots.hasBook || dots.hasWork || Boolean(rec && (rec.wakeTime || rec.sleepTime || rec.breakfast || rec.lunch || rec.dinner || rec.lateNight || rec.memo));
+        if (hasAny) cell.classList.add('has-record');
+        const isMatch = searchKeyword ? recordMatchesKeyword(rec, searchKeyword) : false; if (isMatch) cell.classList.add('search-match');
+        const dotHtml = [
+          dots.hasWorkout ? '<span class="cal-dot workout" title="운동"></span>' : '',
+          dots.hasBook ? '<span class="cal-dot book" title="독서"></span>' : '',
+          dots.hasWork ? '<span class="cal-dot work" title="업무/현장/배달"></span>' : ''
+        ].join('');
+        cell.innerHTML = `<div class="day-top"><span class="day-num">${day}</span>${dateStr === todayStr ? '<span class="today-tag">오늘</span>' : ''}</div><div class="day-bottom">${dotHtml}${isMatch ? '<span class="search-tag">일치</span>' : ''}</div>`;
+        cell.onclick = () => { selectedDate = dateStr; renderCalendar(); loadRecord(); };
+        grid.appendChild(cell);
+      }
+      renderOtherMonthsSearchChips();
+    }
+
+    function updateBodyMapAndProgress(workouts, prog) {
+      const zoneColorMap = new Map(), partLabels = new Set();
+      const addGroup = (zones, groupClass) => zones.forEach(z => zoneColorMap.set(z, `hit-${groupClass}`));
+      (workouts || []).forEach(r => {
+        const part = (r.part || '').trim(); if (!part) return;
+        partLabels.add(part); const p = part.toLowerCase();
+        if (p.includes('가슴') && p.includes('상부')) addGroup(['chest_upper'], 'chest');
+        else if (p.includes('가슴') && p.includes('하부')) addGroup(['chest_lower'], 'chest');
+        else if (p.includes('가슴')) addGroup(['chest_upper', 'chest_lower'], 'chest');
+        if (p.includes('등') && p.includes('하부')) addGroup(['back_lower'], 'back');
+        else if (p.includes('등')) addGroup(['back_upper', 'back_lower'], 'back');
+        if (p.includes('어깨')) addGroup(['shoulder_front', 'shoulder_back'], 'shoulder');
+        if (p.includes('팔') || p.includes('이두') || p.includes('삼두')) addGroup(['arm_front', 'arm_back'], 'arm');
+        if (p.includes('코어') || p.includes('복근')) addGroup(['core'], 'core');
+        if (p.includes('둔근') || p.includes('엉덩이')) addGroup(['glute'], 'glute');
+        if (p.includes('하체') || p.includes('다리') || p.includes('허벅지')) addGroup(['leg_front', 'leg_back', 'calf_front', 'calf_back'], 'leg');
+        if (p.includes('종아리')) addGroup(['calf_front', 'calf_back'], 'calf');
+        if (p.includes('전신')) {
+          addGroup(['chest_upper', 'chest_lower'], 'chest'); addGroup(['back_upper', 'back_lower'], 'back');
+          addGroup(['shoulder_front', 'shoulder_back'], 'shoulder'); addGroup(['arm_front', 'arm_back'], 'arm');
+          addGroup(['core'], 'core'); addGroup(['glute'], 'glute'); addGroup(['leg_front', 'leg_back'], 'leg'); addGroup(['calf_front', 'calf_back'], 'calf');
+        }
+      });
+      document.querySelectorAll('.muscle-base').forEach(el => {
+        el.classList.remove('hit', 'hit-chest', 'hit-back', 'hit-shoulder', 'hit-arm', 'hit-core', 'hit-glute', 'hit-leg', 'hit-calf');
+        const cls = zoneColorMap.get(el.dataset.zone); if (cls) el.classList.add('hit', cls);
+      });
+
+      const totalPct = prog.totalPct;
+      document.getElementById('mapTotalPct').textContent = totalPct !== null ? `${totalPct}%` : '목표 미입력';
+      document.getElementById('mapTotalFill').style.width = `${totalPct !== null ? Math.max(0, Math.min(100, totalPct)) : 0}%`;
+
+      const partListEl = document.getElementById('mapPartProgressList');
+      const partEntries = Array.from(prog.partResult.entries());
+      partListEl.innerHTML = partEntries.length
+        ? partEntries.map(([part, pct]) => `
+            <div class="part-progress-item">
+              <div class="part-progress-head"><span>${escapeHtml(part)}</span><span>${pct}%</span></div>
+              <div class="progress-bar" style="height:6px; margin-bottom:0;"><div class="progress-fill" style="width:${Math.max(0, Math.min(100, pct))}%;"></div></div>
+            </div>
+          `).join('')
+        : '';
+
+      document.getElementById('activeMuscleChips').innerHTML = partLabels.size
+        ? Array.from(partLabels).map(lbl => `<span class="part-chip">${escapeHtml(lbl)}</span>`).join('')
+        : '<span style="font-size:0.8rem; color:var(--muted);">기록된 부위 없음</span>';
+    }
+
+    function toggleWorkoutCard(btn) {
+      const card = btn.closest('.workout-card-item');
+      const collapsed = card.classList.toggle('collapsed');
+      btn.textContent = collapsed ? '▸' : '▾';
+    }
+    function toggleAllWorkouts(expand) {
+      document.querySelectorAll('#workoutList .workout-card-item').forEach(card => {
+        card.classList.toggle('collapsed', !expand);
+        const btn = card.querySelector('.btn-toggle');
+        if (btn) btn.textContent = expand ? '▾' : '▸';
+      });
+    }
+
+    function addActualEntryRow(container, entry = {}, isNew = false) {
+      const row = document.createElement('div');
+      row.className = 'actual-entry-row' + (isNew ? ' is-dirty' : '');
+      row.innerHTML = `
+        <div><span class="mini-lbl">실제무게(kg)</span><input type="number" step="0.5" min="0" class="e-weight" value="${escapeHtml(entry.weight)}" oninput="markDirty()" /></div>
+        <div><span class="mini-lbl">실제횟수</span><input type="number" min="0" class="e-reps" value="${escapeHtml(entry.reps)}" oninput="markDirty()" /></div>
+        <div><span class="mini-lbl">실제세트</span><input type="number" min="0" class="e-sets" value="${escapeHtml(entry.sets)}" oninput="markDirty()" /></div>
+        <button type="button" class="btn-del" style="padding:5px 6px;" onclick="this.parentElement.remove(); markDirty();">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function refreshAllWorkoutProgressBars() {
+      const cards = Array.from(document.querySelectorAll('#workoutList .workout-card-item'));
+      const workouts = cards.map(c => {
+        const sel = c.querySelector('.w-name-select').value, custom = c.querySelector('.w-name-custom').value.trim();
+        const entries = Array.from(c.querySelectorAll('.actual-entry-row')).map(r => ({
+          weight: r.querySelector('.e-weight').value.trim(),
+          reps: r.querySelector('.e-reps').value.trim(),
+          sets: r.querySelector('.e-sets').value.trim()
+        }));
+        return {
+          part: c.querySelector('.w-part').value.trim(), name: sel === '__custom__' ? custom : sel,
+          targetWeight: c.querySelector('.w-target-weight').value.trim(), targetReps: c.querySelector('.w-target-reps').value.trim(), targetSets: c.querySelector('.w-target-sets').value.trim(),
+          entries
+        };
+      });
+      const prog = computeWorkoutProgress(workouts);
+      cards.forEach((c, idx) => {
+        const w = workouts[idx];
+        const key = `${(w.part || '').toLowerCase()}||${(w.name || '').toLowerCase()}`;
+        const g = prog.groupResult.get(key);
+        const pct = g && g.pct !== null ? Math.max(0, Math.min(100, g.pct)) : 0;
+        c.querySelector('.pct-fill').style.width = `${pct}%`;
+        c.querySelector('.pct-text').textContent = g ? g.label : '목표 미입력';
+      });
+      updateBodyMapAndProgress(workouts, prog);
+    }
+
+    function addWorkoutRow(data = {}, isNew = false, startCollapsed = true) {
+      const norm = normalizeWorkoutItem(data);
+      const presets = getPresets(), card = document.createElement('div');
+      card.className = 'workout-card-item' + (isNew ? ' is-dirty' : '') + (startCollapsed ? ' collapsed' : '');
+      const matched = presets.find(p => p.name === norm.name), isCustom = norm.name && !matched;
+      const nameOpts = `<option value="">-- 운동 선택 --</option>` +
+        presets.map(p => `<option value="${escapeHtml(p.name)}" data-part="${escapeHtml(p.part)}" ${norm.name === p.name ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.part)})</option>`).join('') +
+        `<option value="__custom__" ${isCustom ? 'selected' : ''}>✎ 직접 입력...</option>`;
+      card.innerHTML = `
+        <div class="workout-card-top">
+          <button type="button" class="btn-toggle" onclick="toggleWorkoutCard(this)" title="접기/펼치기">${startCollapsed ? '▸' : '▾'}</button>
+          <input type="text" class="w-part" list="bodyPartSuggestions" placeholder="부위" value="${escapeHtml(norm.part)}" oninput="markDirty();" />
+          <div style="display:flex; gap:4px;">
+            <select class="w-name-select" onchange="handleWorkoutSelect(this); markDirty();">${nameOpts}</select>
+            <input type="text" class="w-name-custom" placeholder="직접입력" value="${isCustom ? escapeHtml(norm.name) : ''}" style="display:${isCustom ? 'block' : 'none'};" oninput="markDirty()" />
+          </div>
+          <button type="button" class="btn-del" onclick="this.closest('.workout-card-item').remove(); markDirty();">✕</button>
+        </div>
+        <div class="workout-card-body">
+          <div class="workout-target-grid">
+            <div><span class="mini-lbl">목표 무게</span><input type="number" step="0.5" min="0" class="w-target-weight target-input" value="${escapeHtml(norm.targetWeight)}" oninput="markDirty()" /></div>
+            <div><span class="mini-lbl">목표 횟수</span><input type="number" min="0" class="w-target-reps target-input" value="${escapeHtml(norm.targetReps)}" oninput="markDirty()" /></div>
+            <div><span class="mini-lbl">목표 세트</span><input type="number" min="0" class="w-target-sets target-input" value="${escapeHtml(norm.targetSets)}" oninput="markDirty()" /></div>
+          </div>
+          <div class="actual-entries-wrap"></div>
+          <button type="button" class="btn-add" style="width:100%;" onclick="addActualEntryRow(this.previousElementSibling, {}, true); markDirty();">+ 실제무게·횟수·세트 추가</button>
+          <div class="pct-bar-wrap">
+            <div class="pct-bar"><div class="pct-fill" style="width:0%;"></div></div>
+            <span class="pct-text">목표 미입력</span>
+          </div>
+        </div>
+      `;
+      const entriesWrap = card.querySelector('.actual-entries-wrap');
+      (norm.entries.length ? norm.entries : [{}]).forEach(e => addActualEntryRow(entriesWrap, e, false));
+      document.getElementById('workoutList').appendChild(card);
+      refreshAllWorkoutProgressBars();
+      markDirty();
+    }
+    function handleWorkoutSelect(el) {
+      const card = el.closest('.workout-card-item'), custom = card.querySelector('.w-name-custom'), part = card.querySelector('.w-part');
+      if (el.value === '__custom__') { custom.style.display = 'block'; custom.focus(); }
+      else { custom.style.display = 'none'; custom.value = ''; const mp = el.options[el.selectedIndex].getAttribute('data-part'); if (mp) { part.value = mp; } }
+    }
+
+    function openPresetModal() { renderPresetList(); document.getElementById('presetModal').classList.add('open'); }
+    function closePresetModal() { document.getElementById('presetModal').classList.remove('open'); }
+    function renderPresetList() {
+      const wrap = document.getElementById('presetList'); wrap.innerHTML = '';
+      const list = getPresets();
+      list.forEach((item, idx) => {
+        const div = document.createElement('div'); div.className = 'preset-item';
+        div.innerHTML = `<input type="text" id="ep-part-${item.id}" list="bodyPartSuggestions" value="${escapeHtml(item.part)}" /><input type="text" id="ep-name-${item.id}" value="${escapeHtml(item.name)}" /><button class="btn-outline" style="padding:5px 8px;" ${idx === 0 ? 'disabled' : ''} onclick="movePreset(${idx}, -1)">▲</button><button class="btn-outline" style="padding:5px 8px;" ${idx === list.length - 1 ? 'disabled' : ''} onclick="movePreset(${idx}, 1)">▼</button><button class="btn-add" onclick="updatePreset(${item.id})">수정</button><button class="btn-del" style="padding:6px 10px;" onclick="deletePreset(${item.id})">삭제</button>`;
+        wrap.appendChild(div);
+      });
+    }
+    function movePreset(idx, delta) { const list = getPresets(), targetIdx = idx + delta; if (targetIdx < 0 || targetIdx >= list.length) return; [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]]; savePresets(list); renderPresetList(); }
+    function addPreset() { const part = document.getElementById('newPresetPart').value.trim(), name = document.getElementById('newPresetName').value.trim(); if (!part || !name) return alert('운동 부위와 이름을 모두 입력하세요.'); const list = getPresets(); list.push({ id: Date.now(), part, name }); savePresets(list); document.getElementById('newPresetName').value = ''; renderPresetList(); }
+    function updatePreset(id) { const list = getPresets(); const idx = list.findIndex(p => p.id === id); if (idx === -1) return; list[idx].part = document.getElementById(`ep-part-${id}`).value.trim() || list[idx].part; list[idx].name = document.getElementById(`ep-name-${id}`).value.trim() || list[idx].name; savePresets(list); renderPresetList(); }
+    function deletePreset(id) { if (!confirm('삭제하시겠습니까?')) return; savePresets(getPresets().filter(p => p.id !== id)); renderPresetList(); }
+
+    function handlePhotoFolderPick(event) {
+      sessionObjectUrls.forEach(u => URL.revokeObjectURL(u)); sessionObjectUrls.length = 0; sessionPhotoMap.clear();
+      const files = Array.from(event.target.files || []);
+      files.forEach(file => {
+        const url = URL.createObjectURL(file); sessionObjectUrls.push(url);
+        const rel = (file.webkitRelativePath || file.name).replace(/\\/g, '/').toLowerCase();
+        sessionPhotoMap.set(rel, { url, file }); sessionPhotoMap.set(file.name.toLowerCase(), { url, file });
+      });
+      document.getElementById('photoFolderStatus').textContent = `photos 연결됨 (${files.length}개)`;
+      document.querySelectorAll('#workList .work-block').forEach(renderAttachments);
+      renderMemoAttachments(); event.target.value = ''; showToast('사진 폴더를 연결했습니다.');
+    }
+    function resolveSessionPhoto(att) {
+      const rel = String(att.relPath || '').replace(/\\/g, '/').toLowerCase();
+      const idx = rel.indexOf('photos/');
+      return sessionPhotoMap.get(idx >= 0 ? rel.slice(idx) : rel) || sessionPhotoMap.get(rel) || sessionPhotoMap.get(String(att.fileName || '').toLowerCase()) || null;
+    }
+    function addWorkRow(data = { hour: '', type: '업무', place: '', detail: '', attachments: [] }, isNew = false) {
+      const block = document.createElement('div');
+      block.className = 'work-block' + (isNew ? ' is-dirty' : '');
+      block.dataset.attachments = JSON.stringify((data.attachments || []).map(a => normalizeAttachmentRef(a, selectedDate)).filter(Boolean));
+      const inputId = 'ref_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      block.innerHTML = `<div class="work-main-row"><select class="wk-hour" onchange="markDirty()">${buildHourOptionsHtml(data.hour || '')}</select><select class="wk-type" onchange="markDirty()"><option value="업무" ${data.type === '업무' ? 'selected' : ''}>일반 업무</option><option value="현장" ${data.type === '현장' ? 'selected' : ''}>현장 작업</option><option value="배달" ${data.type === '배달' ? 'selected' : ''}>배달</option></select><input type="text" class="wk-place" placeholder="장소 / 거래처 / 배달지" value="${escapeHtml(data.place)}" oninput="markDirty()" /><input type="text" class="wk-detail" placeholder="세부 내용 (견적·명세 메모 등)" value="${escapeHtml(data.detail)}" oninput="markDirty()" /><button type="button" class="btn-manage" onclick="document.getElementById('${inputId}').click()">📎 사진 연결</button><input type="file" id="${inputId}" accept="image/*" multiple style="display:none;" onchange="handleAttachRefs(this)" /><button type="button" class="btn-del" onclick="this.closest('.work-block').remove(); markDirty();">✕</button></div><div class="attachments-wrap"></div>`;
+      document.getElementById('workList').appendChild(block); renderAttachments(block); markDirty();
+    }
+    function handleAttachRefs(inputEl) {
+      const block = inputEl.closest('.work-block'), list = JSON.parse(block.dataset.attachments || '[]');
+      Array.from(inputEl.files || []).forEach(file => {
+        const relPath = `photos/${selectedDate}/${file.name}`, url = URL.createObjectURL(file);
+        sessionObjectUrls.push(url); sessionPhotoMap.set(relPath.toLowerCase(), { url, file }); sessionPhotoMap.set(file.name.toLowerCase(), { url, file });
+        list.push({ fileName: file.name, relPath });
+      });
+      block.dataset.attachments = JSON.stringify(list); inputEl.value = ''; renderAttachments(block); markDirty();
+    }
+    function buildAttachChipHTML(att, onDeleteClick, onNeedFolderClick) {
+      const matched = resolveSessionPhoto(att);
+      return `<div class="attach-chip">${matched ? `<img src="${matched.url}" alt="${escapeHtml(att.fileName)}" onclick="openPreview('${escapeHtml(att.relPath)}', '${matched.url}')" />` : `<div class="attach-placeholder" onclick="${onNeedFolderClick}">폴더<br/>연결필요</div>`}<div class="attach-info"><div class="attach-path" title="${escapeHtml(att.relPath)}">${escapeHtml(att.relPath)}</div><div class="attach-status ${matched ? 'matched' : ''}">${matched ? 'HDD 매칭됨 (클릭 확대)' : '경로만 저장됨'}</div></div><button type="button" class="btn-del" style="padding:4px 7px;" onclick="${onDeleteClick}">✕</button></div>`;
+    }
+    function renderAttachments(block) { const list = JSON.parse(block.dataset.attachments || '[]'); block.querySelector('.attachments-wrap').innerHTML = list.map((att, idx) => buildAttachChipHTML(att, `removeAttachment(this, ${idx})`, `document.getElementById('photoFolderPicker').click()`)).join(''); }
+    function removeAttachment(btn, idx) { const block = btn.closest('.work-block'), list = JSON.parse(block.dataset.attachments || '[]'); list.splice(idx, 1); block.dataset.attachments = JSON.stringify(list); renderAttachments(block); markDirty(); }
+    function handleMemoPhotos(inputEl) {
+      Array.from(inputEl.files || []).forEach(file => {
+        const relPath = `photos/${selectedDate}/${file.name}`, url = URL.createObjectURL(file);
+        sessionObjectUrls.push(url); sessionPhotoMap.set(relPath.toLowerCase(), { url, file }); sessionPhotoMap.set(file.name.toLowerCase(), { url, file });
+        currentMemoAttachments.push({ fileName: file.name, relPath });
+      });
+      inputEl.value = ''; renderMemoAttachments(); markDirty();
+    }
+    function renderMemoAttachments() { document.getElementById('memoAttachmentsWrap').innerHTML = currentMemoAttachments.map((att, idx) => buildAttachChipHTML(att, `removeMemoAttachment(${idx})`, `document.getElementById('photoFolderPicker').click()`)).join(''); }
+    function removeMemoAttachment(idx) { currentMemoAttachments.splice(idx, 1); renderMemoAttachments(); markDirty(); }
+    function openPreview(title, src) { document.getElementById('previewTitle').textContent = title || '첨부 이미지'; document.getElementById('previewImg').src = src; document.getElementById('previewModal').classList.add('open'); }
+
+    function addBookLogRow(data = { bookId: '', currentPage: '', note: '' }, isNew = false) {
+      const catalog = getBooksCatalog(), card = document.createElement('div');
+      card.className = 'book-card-row' + (isNew ? ' is-dirty' : '');
+      const opts = `<option value="">-- 등록된 책 선택 --</option>` + catalog.map(b => `<option value="${b.id}" ${String(b.id) === String(data.bookId) ? 'selected' : ''}>${escapeHtml(b.title)} (${b.totalPages || '?'}p)</option>`).join('');
+      card.innerHTML = `<div class="book-top-grid"><select class="bk-select" onchange="updateBookProgress(this); markDirty();">${opts}</select><input type="number" min="0" class="bk-page" placeholder="읽은 쪽수" value="${escapeHtml(data.currentPage)}" oninput="updateBookProgress(this); markDirty();" /><span class="badge bk-pct" style="text-align:center;">0%</span><button type="button" class="btn-del" onclick="this.closest('.book-card-row').remove(); markDirty();">✕</button></div><div class="book-meta bk-meta">책을 먼저 추가하거나 선택하세요.</div><div class="progress-bar"><div class="progress-fill bk-fill" style="width:0%;"></div></div><textarea class="bk-note" rows="2" placeholder="요약 또는 느낀점을 작성하세요." oninput="markDirty()">${escapeHtml(data.note)}</textarea>`;
+      document.getElementById('bookList').appendChild(card); updateBookProgress(card.querySelector('.bk-page')); markDirty();
+    }
+    function updateBookProgress(el) {
+      const card = el.closest('.book-card-row'), bookId = card.querySelector('.bk-select').value, page = Number(card.querySelector('.bk-page').value || 0);
+      const book = getBooksCatalog().find(b => String(b.id) === String(bookId)), total = book ? Number(book.totalPages || 0) : 0;
+      const pct = total > 0 ? Math.min(100, Math.round((page / total) * 100)) : 0;
+      card.querySelector('.bk-pct').textContent = total > 0 ? `${page} / ${total}p (${pct}%)` : `${page}p`;
+      card.querySelector('.bk-fill').style.width = `${pct}%`;
+      if (!book) { card.querySelector('.bk-meta').textContent = '책 관리 버튼에서 책을 등록한 뒤 선택하세요.'; return; }
+      const leftPages = Math.max(0, total - page);
+      let daysInfo = '';
+      if (book.targetDate) { const diffDays = Math.ceil((new Date(book.targetDate) - new Date(selectedDate)) / 86400000); daysInfo = diffDays >= 0 ? `목표일까지 ${diffDays}일 남음` : `목표일 ${Math.abs(diffDays)}일 경과`; }
+      card.querySelector('.bk-meta').textContent = `시작: ${book.startDate || '-'} · 목표: ${book.targetDate || '-'} · 남은 분량: ${leftPages}p ${daysInfo ? '· ' + daysInfo : ''}`;
+    }
+
+    function openBookModal() { document.getElementById('newBookStart').value = selectedDate; renderBookCatalog(); document.getElementById('bookModal').classList.add('open'); }
+    function closeBookModal() { document.getElementById('bookModal').classList.remove('open'); }
+    function addBookCatalog() { const title = document.getElementById('newBookTitle').value.trim(); if (!title) return alert('책 제목을 입력하세요.'); const list = getBooksCatalog(); list.push({ id: Date.now(), title, startDate: document.getElementById('newBookStart').value, targetDate: document.getElementById('newBookTarget').value, totalPages: Number(document.getElementById('newBookPages').value || 0) }); saveBooksCatalog(list); document.getElementById('newBookTitle').value = ''; document.getElementById('newBookPages').value = ''; renderBookCatalog(); }
+    function renderBookCatalog() { const wrap = document.getElementById('bookCatalogList'); wrap.innerHTML = ''; getBooksCatalog().forEach(b => { const row = document.createElement('div'); row.className = 'manage-item'; row.innerHTML = `<input type="text" id="b-title-${b.id}" value="${escapeHtml(b.title)}" /><input type="date" id="b-start-${b.id}" value="${b.startDate || ''}" /><input type="date" id="b-target-${b.id}" value="${b.targetDate || ''}" /><input type="number" min="1" id="b-pages-${b.id}" value="${b.totalPages || ''}" /><button class="btn-add" onclick="updateBookCatalog(${b.id})">수정</button><button class="btn-del" style="padding:6px 10px;" onclick="deleteBookCatalog(${b.id})">삭제</button>`; wrap.appendChild(row); }); }
+    function updateBookCatalog(id) { const list = getBooksCatalog(); const idx = list.findIndex(b => b.id === id); if (idx === -1) return; list[idx].title = document.getElementById(`b-title-${id}`).value.trim() || list[idx].title; list[idx].startDate = document.getElementById(`b-start-${id}`).value; list[idx].targetDate = document.getElementById(`b-target-${id}`).value; list[idx].totalPages = Number(document.getElementById(`b-pages-${id}`).value || 0); saveBooksCatalog(list); renderBookCatalog(); }
+    function deleteBookCatalog(id) { if (!confirm('삭제하시겠습니까?')) return; saveBooksCatalog(getBooksCatalog().filter(b => b.id !== id)); renderBookCatalog(); }
+
+    function collectCurrentFormData() {
+      const naps = Array.from(document.querySelectorAll('#napList .nap-row')).map(r => ({ start: r.querySelector('.nap-start').value, end: r.querySelector('.nap-end').value })).filter(n => n.start || n.end);
+      const workouts = Array.from(document.querySelectorAll('#workoutList .workout-card-item')).map(c => {
+        const sel = c.querySelector('.w-name-select').value, custom = c.querySelector('.w-name-custom').value.trim();
+        const entries = Array.from(c.querySelectorAll('.actual-entry-row')).map(r => ({
+          weight: r.querySelector('.e-weight').value.trim(),
+          reps: r.querySelector('.e-reps').value.trim(),
+          sets: r.querySelector('.e-sets').value.trim()
+        })).filter(e => e.weight || e.reps || e.sets);
+        return {
+          part: c.querySelector('.w-part').value.trim(), name: sel === '__custom__' ? custom : sel,
+          targetWeight: c.querySelector('.w-target-weight').value.trim(), targetReps: c.querySelector('.w-target-reps').value.trim(), targetSets: c.querySelector('.w-target-sets').value.trim(),
+          entries
+        };
+      }).filter(w => w.part || w.name || w.targetWeight || w.targetReps || w.targetSets || (w.entries && w.entries.length));
+      const works = Array.from(document.querySelectorAll('#workList .work-block')).map(b => ({ hour: b.querySelector('.wk-hour').value, type: b.querySelector('.wk-type').value, place: b.querySelector('.wk-place').value.trim(), detail: b.querySelector('.wk-detail').value.trim(), attachments: JSON.parse(b.dataset.attachments || '[]') })).filter(w => w.hour || w.place || w.detail || (w.attachments && w.attachments.length));
+      const books = Array.from(document.querySelectorAll('#bookList .book-card-row')).map(c => ({ bookId: c.querySelector('.bk-select').value, currentPage: c.querySelector('.bk-page').value.trim(), note: c.querySelector('.bk-note').value.trim() })).filter(b => b.bookId || b.currentPage || b.note);
+      return {
+        wakeTime: document.getElementById('wakeTime').value, sleepTime: document.getElementById('sleepTime').value, naps,
+        workoutMinutesManual: document.getElementById('manualWorkoutMinutes').value.trim(),
+        breakfast: document.getElementById('breakfast').value, lunch: document.getElementById('lunch').value, dinner: document.getElementById('dinner').value, lateNight: document.getElementById('lateNight').value,
+        workouts, works, books, memo: document.getElementById('memo').value, memoAttachments: currentMemoAttachments.slice()
+      };
+    }
+
+    function applySavedGrayStates() {
+      const saved = getAllData()[selectedDate] || {}, cur = collectCurrentFormData();
+      const setState = (el, hasVal, isDirty) => { if (!el) return; el.classList.remove('is-saved', 'is-dirty'); if (isDirty) el.classList.add('is-dirty'); else if (hasVal) el.classList.add('is-saved'); };
+      setState(document.getElementById('sleepCard'), Boolean(saved.wakeTime || saved.sleepTime || (saved.naps && saved.naps.length) || saved.workoutMinutesManual), cur.wakeTime !== (saved.wakeTime || '') || cur.sleepTime !== (saved.sleepTime || '') || cur.workoutMinutesManual !== (saved.workoutMinutesManual || '') || JSON.stringify(cur.naps) !== JSON.stringify(saved.naps || []));
+      setState(document.getElementById('mealBoxBreakfast'), Boolean(saved.breakfast), cur.breakfast !== (saved.breakfast || ''));
+      setState(document.getElementById('mealBoxLunch'), Boolean(saved.lunch), cur.lunch !== (saved.lunch || ''));
+      setState(document.getElementById('mealBoxDinner'), Boolean(saved.dinner), cur.dinner !== (saved.dinner || ''));
+      setState(document.getElementById('mealBoxLateNight'), Boolean(saved.lateNight), cur.lateNight !== (saved.lateNight || ''));
+      setState(document.getElementById('mealCard'), Boolean(saved.breakfast || saved.lunch || saved.dinner || saved.lateNight), cur.breakfast !== (saved.breakfast || '') || cur.lunch !== (saved.lunch || '') || cur.dinner !== (saved.dinner || '') || cur.lateNight !== (saved.lateNight || ''));
+      setState(document.getElementById('workoutCard'), Boolean(saved.workouts && saved.workouts.length), JSON.stringify(cur.workouts) !== JSON.stringify(saved.workouts || []));
+      setState(document.getElementById('workCard'), Boolean(saved.works && saved.works.length), JSON.stringify(cur.works) !== JSON.stringify(saved.works || []));
+      setState(document.getElementById('bookCard'), Boolean(saved.books && saved.books.length), JSON.stringify(cur.books) !== JSON.stringify(saved.books || []));
+      setState(document.getElementById('memoCard'), Boolean(saved.memo || (saved.memoAttachments && saved.memoAttachments.length)), cur.memo !== (saved.memo || '') || JSON.stringify(cur.memoAttachments) !== JSON.stringify(saved.memoAttachments || []));
+      document.querySelectorAll('#workoutList .workout-card-item').forEach((card, i) => { const s = (saved.workouts || [])[i], c = cur.workouts[i]; setState(card, Boolean(s), s ? JSON.stringify(s) !== JSON.stringify(c) : Boolean(c)); });
+      document.querySelectorAll('#workList .work-block').forEach((blk, i) => { const s = (saved.works || [])[i], c = cur.works[i]; setState(blk, Boolean(s), s ? JSON.stringify(s) !== JSON.stringify(c) : Boolean(c)); });
+      document.querySelectorAll('#bookList .book-card-row').forEach((card, i) => { const s = (saved.books || [])[i], c = cur.books[i]; setState(card, Boolean(s), s ? JSON.stringify(s) !== JSON.stringify(c) : Boolean(c)); });
+    }
+
+    function markDirty() {
+      const cur = collectCurrentFormData();
+      const hasChanges = JSON.stringify(cur) !== lastSavedSnapshot;
+      document.getElementById('saveBtn').className = hasChanges ? 'btn-primary' : 'btn-gray';
+      updateSectionStatusPills(cur);
+      refreshAllWorkoutProgressBars();
+      applySavedGrayStates();
+      calcSleepSummary();
+    }
+
+    function saveRecord() {
+      const record = collectCurrentFormData(), all = getAllData();
+      all[selectedDate] = record; localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(all));
+      lastSavedSnapshot = JSON.stringify(record);
+      document.getElementById('saveBtn').className = 'btn-gray';
+      updateSectionStatusPills(record);
+      applySavedGrayStates(); renderCalendar(); calcSleepSummary();
+      showToast(`${selectedDate} 기록이 저장되었습니다.`);
+    }
+
+    function loadRecord() {
+      const [y, m, d] = selectedDate.split('-');
+      const dow = ['일', '월', '화', '수', '목', '금', '토'][new Date(Number(y), Number(m) - 1, Number(d)).getDay()];
+      document.getElementById('selectedDateLabel').textContent = `📅 ${y}년 ${Number(m)}월 ${Number(d)}일 (${dow}) 기록`;
+
+      const raw = getAllData()[selectedDate], data = raw ? normalizeRecordSchema(raw, selectedDate) : {};
+      document.getElementById('wakeTime').value = data.wakeTime || '';
+      document.getElementById('sleepTime').value = data.sleepTime || '';
+      document.getElementById('manualWorkoutMinutes').value = data.workoutMinutesManual ?? '';
+      document.getElementById('breakfast').value = data.breakfast || '';
+      document.getElementById('lunch').value = data.lunch || '';
+      document.getElementById('dinner').value = data.dinner || '';
+      document.getElementById('lateNight').value = data.lateNight || '';
+      document.getElementById('memo').value = data.memo || '';
+      currentMemoAttachments = data.memoAttachments || []; renderMemoAttachments();
+
+      const napList = document.getElementById('napList'); napList.innerHTML = '';
+      (data.naps || []).forEach(n => addNapRow(n, false));
+
+      const wList = document.getElementById('workoutList'); wList.innerHTML = '';
+      (data.workouts && data.workouts.length ? data.workouts : [{}]).forEach(w => addWorkoutRow(w, false, true));
+
+      const wkList = document.getElementById('workList'); wkList.innerHTML = '';
+      (data.works && data.works.length ? data.works : [{}]).forEach(w => addWorkRow(w, false));
+
+      const bList = document.getElementById('bookList'); bList.innerHTML = '';
+      (data.books && data.books.length ? data.books : [{}]).forEach(b => addBookLogRow(b, false));
+
+      const cur = collectCurrentFormData();
+      lastSavedSnapshot = JSON.stringify(cur);
+      document.getElementById('saveBtn').className = 'btn-gray';
+      updateSectionStatusPills(cur);
+      refreshAllWorkoutProgressBars();
+      applySavedGrayStates(); calcSleepSummary();
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify({ schemaVersion: 'master-v12', exportedAt: new Date().toISOString(), logs: getAllData(), presets: getPresets(), booksCatalog: getBooksCatalog(), mealPresets: getMealPresets() }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `개인기록_전체백업_${todayStr}.json`; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result), merge = confirm('기존 기록과 합칠까요?\n[확인] 병합  [취소] 덮어쓰기');
+          const merged = merge ? Object.assign({}, getAllData()) : {};
+          Object.entries(parsed.logs || {}).forEach(([date, rec]) => { merged[date] = normalizeRecordSchema(rec, date); });
+          localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(merged));
+          if (Array.isArray(parsed.presets)) savePresets(parsed.presets);
+          if (Array.isArray(parsed.booksCatalog)) saveBooksCatalog(parsed.booksCatalog);
+          if (Array.isArray(parsed.mealPresets)) saveMealPresets(parsed.mealPresets);
+          refreshMealPresetDropdowns(); renderCalendar(); loadRecord(); showToast('백업 복원 완료.');
+        } catch (_) { alert('올바른 JSON 백업 파일이 아닙니다.'); }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function exportCSV() {
+      const all = getAllData(), catalog = getBooksCatalog();
+      let csv = '\uFEFF날짜,기상,취침,추가수면,운동시간(분),아침,점심,저녁,야식,운동,업무/현장/배달(사진경로),독서,메모(사진경로)\n';
+      Object.keys(all).sort().forEach(date => {
+        const d = normalizeRecordSchema(all[date], date);
+        const dots = getRecordDots(d);
+        if (!dots.hasWorkout && !dots.hasBook && !dots.hasWork && !d.wakeTime && !d.sleepTime && !d.breakfast && !d.lunch && !d.dinner && !d.lateNight && !d.memo) return;
+        const napStr = (d.naps || []).map(n => `${n.start}~${n.end}`).join(' / ');
+        const wMins = calcRecordWorkoutMinutes(d);
+        const wStr = (d.workouts || []).map(w => {
+          const eStr = (w.entries || []).map(e => `${e.weight || '-'}kg/${e.reps || '-'}회/${e.sets || '-'}세트`).join(', ');
+          return `[${w.part}] ${w.name} 실제(${eStr}) 목표(${w.targetWeight || '-'}kg/${w.targetReps || '-'}회/${w.targetSets || '-'}세트)`;
+        }).join(' / ');
+        const wkStr = (d.works || []).map(w => `[${w.hour ? w.hour + ' ' : ''}${w.type}] ${w.place}: ${w.detail} (${(w.attachments || []).map(a => a.relPath).join(' | ')})`).join(' / ');
+        const bStr = (d.books || []).map(b => { const bk = catalog.find(x => String(x.id) === String(b.bookId)); return `${bk ? bk.title : b.bookId} ${b.currentPage || 0}/${bk ? bk.totalPages : '?'}p - ${b.note || ''}`; }).join(' / ');
+        const mStr = `${d.memo || ''} ${(d.memoAttachments || []).length ? '[' + d.memoAttachments.map(a => a.relPath).join(' | ') + ']' : ''}`.trim();
+        csv += [date, d.wakeTime, d.sleepTime, napStr, wMins, d.breakfast, d.lunch, d.dinner, d.lateNight, wStr, wkStr, bStr, mStr].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',') + '\n';
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `개인기록_${todayStr}.csv`; a.click(); URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  </script>
+</body>
+</html>
