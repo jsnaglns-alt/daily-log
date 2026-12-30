@@ -28,6 +28,20 @@
     body { margin: 0; padding: 20px; background-color: var(--bg); color: var(--text); line-height: 1.5; }
     .container { max-width: 1080px; margin: 0 auto; }
 
+    .auth-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      display: flex; align-items: center; justify-content: center; z-index: 500; padding: 16px;
+    }
+    .auth-overlay.hidden { display: none; }
+    .auth-box {
+      width: 100%; max-width: 400px; background: #ffffff; border-radius: 14px;
+      padding: 24px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+    }
+    .auth-box h2 { margin: 0 0 6px; font-size: 1.25rem; }
+    .auth-box p { margin: 0 0 16px; font-size: 0.88rem; color: var(--muted); }
+    .auth-box .field { margin-bottom: 12px; }
+    .auth-error { color: var(--danger); font-size: 0.84rem; min-height: 20px; margin-bottom: 8px; font-weight: bold; }
+
     .calendar-card, .card {
       background: var(--card); padding: 20px; border-radius: 12px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); margin-bottom: 16px;
@@ -48,6 +62,14 @@
     .calendar-header h1 { margin: 0; font-size: 1.35rem; }
     .month-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .month-title { font-size: 1.15rem; font-weight: bold; min-width: 115px; text-align: center; }
+
+    .sync-bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px;
+      padding: 8px 12px; margin-bottom: 10px; font-size: 0.84rem;
+    }
+    .sync-status.ok { color: #047857; font-weight: bold; }
+    .sync-status.warn { color: #b45309; font-weight: bold; }
 
     .search-bar {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -104,7 +126,7 @@
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
     }
 
-    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+    input[type="text"], input[type="number"], input[type="date"], input[type="email"], input[type="password"], select, textarea {
       padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
       font-size: 0.9rem; outline: none; background: #ffffff; width: 100%;
     }
@@ -279,8 +301,26 @@
   </style>
 </head>
 <body>
+  <!-- Firebase 로그인 화면 -->
+  <div class="auth-overlay" id="authOverlay">
+    <div class="auth-box">
+      <h2>🔐 일일 기록장 로그인</h2>
+      <p>Firebase에 등록한 이메일과 비밀번호로 로그인하면 PC와 스마트폰에서 기록이 동기화됩니다.</p>
+      <div class="field">
+        <label for="authEmail">이메일</label>
+        <input type="email" id="authEmail" placeholder="예: name@example.com" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="authPassword">비밀번호</label>
+        <input type="password" id="authPassword" placeholder="비밀번호 입력" autocomplete="current-password" />
+      </div>
+      <div class="auth-error" id="authError"></div>
+      <button type="button" class="btn-primary" style="width:100%;" id="authLoginBtn" onclick="loginWithEmail()">로그인</button>
+    </div>
+  </div>
+
   <div class="container">
-    <!-- 상단 월간 달력 + 키워드 검색 -->
+    <!-- 상단 월간 달력 + 클라우드 상태 + 키워드 검색 -->
     <div class="calendar-card">
       <div class="calendar-header">
         <h1>📓 개인 일일 통합 기록장</h1>
@@ -289,6 +329,18 @@
           <span class="month-title" id="monthTitle"></span>
           <button class="btn-outline" onclick="changeMonth(1)">다음 달 ▶</button>
           <button class="btn-outline" onclick="goToday()" style="font-size:0.82rem;">오늘</button>
+        </div>
+      </div>
+
+      <div class="sync-bar">
+        <div>
+          <span class="sync-status warn" id="cloudStatusText">☁️ 로그인 대기 중</span>
+          <span id="userEmailLabel" style="color:var(--muted); margin-left:8px;"></span>
+        </div>
+        <div class="header-btns">
+          <button type="button" class="btn-manage" onclick="syncAllToCloud()">⬆️ 로컬→클라우드 올리기</button>
+          <button type="button" class="btn-manage" onclick="pullAllFromCloud()">⬇️ 클라우드 새로고침</button>
+          <button type="button" class="btn-outline" style="padding:5px 10px; font-size:0.82rem;" onclick="logoutUser()">로그아웃</button>
         </div>
       </div>
 
@@ -522,7 +574,7 @@
         </div>
       </h2>
       <div class="section-body">
-        <div class="photo-hint">원본 사진은 <code>daily_log.html</code> 옆 <code>photos/YYYY-MM-DD/파일명.jpg</code>에 보관하세요.</div>
+        <div class="photo-hint">원본 사진은 <code>index.html</code> 옆 <code>photos/YYYY-MM-DD/파일명.jpg</code>에 보관하세요.</div>
         <div id="workList"></div>
       </div>
     </section>
@@ -629,7 +681,25 @@
 
   <div class="status-toast" id="toast">저장되었습니다.</div>
 
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
   <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAmN7VDixjDWfnt5Qx6qITM3w73zYmYJOU",
+      authDomain: "mydailylog-33869.firebaseapp.com",
+      projectId: "mydailylog-33869",
+      storageBucket: "mydailylog-33869.firebasestorage.app",
+      messagingSenderId: "597305328578",
+      appId: "1:597305328578:web:85c7071ff6354631734c5b",
+      measurementId: "G-6K1YGGQTKF"
+    };
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    let currentUser = null;
+
     const MAIN_STORAGE_KEY = 'personal_daily_logs_master';
     const LEGACY_KEYS = ['personal_daily_logs_v4', 'personal_daily_logs_v3', 'personal_daily_logs_v2', 'personal_daily_logs_v1'];
     const PRESET_KEY = 'personal_workout_presets_master';
@@ -672,6 +742,110 @@
     let sleepChartRange = 7;
     let searchKeyword = '';
     let lastSavedSnapshot = '';
+
+    function setCloudStatus(text, ok) {
+      const el = document.getElementById('cloudStatusText');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'sync-status ' + (ok ? 'ok' : 'warn');
+    }
+
+    async function loginWithEmail() {
+      const email = document.getElementById('authEmail').value.trim();
+      const pw = document.getElementById('authPassword').value;
+      const errEl = document.getElementById('authError');
+      errEl.textContent = '';
+      if (!email || !pw) { errEl.textContent = '이메일과 비밀번호를 입력하세요.'; return; }
+      try {
+        await auth.signInWithEmailAndPassword(email, pw);
+      } catch (e) {
+        errEl.textContent = '로그인 실패: ' + (e.message || '정보를 확인하세요.');
+      }
+    }
+
+    async function logoutUser() {
+      await auth.signOut();
+      showToast('로그아웃되었습니다.');
+    }
+
+    function userLogsRef(uid) { return db.collection('users').doc(uid).collection('logs'); }
+    function userMetaRef(uid) { return db.collection('users').doc(uid).collection('meta').doc('catalog'); }
+
+    async function pushDayToCloud(dateStr, record) {
+      if (!currentUser) return;
+      setCloudStatus('☁️ 클라우드 저장 중...', false);
+      try {
+        await userLogsRef(currentUser.uid).doc(dateStr).set({
+          ...record,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        setCloudStatus('☁️ 클라우드 동기화됨', true);
+      } catch (_) {
+        setCloudStatus('☁️ 오프라인/동기화 대기', false);
+      }
+    }
+
+    async function pushMetaToCloud() {
+      if (!currentUser) return;
+      try {
+        await userMetaRef(currentUser.uid).set({
+          presets: getPresets(),
+          booksCatalog: getBooksCatalog(),
+          mealPresets: getMealPresets(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      } catch (_) {}
+    }
+
+    async function pullAllFromCloud() {
+      if (!currentUser) return;
+      setCloudStatus('☁️ 불러오는 중...', false);
+      try {
+        const metaSnap = await userMetaRef(currentUser.uid).get();
+        if (metaSnap.exists) {
+          const m = metaSnap.data() || {};
+          if (Array.isArray(m.presets) && m.presets.length) savePresets(m.presets);
+          if (Array.isArray(m.booksCatalog)) saveBooksCatalog(m.booksCatalog);
+          if (Array.isArray(m.mealPresets) && m.mealPresets.length) saveMealPresets(m.mealPresets);
+        }
+        const logsSnap = await userLogsRef(currentUser.uid).get();
+        const merged = getAllData();
+        logsSnap.forEach(doc => {
+          merged[doc.id] = normalizeRecordSchema(doc.data(), doc.id);
+        });
+        localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(merged));
+        refreshMealPresetDropdowns();
+        renderCalendar();
+        loadRecord();
+        setCloudStatus(`☁️ 동기화 완료 (${logsSnap.size}일)`, true);
+        showToast('클라우드 기록을 불러왔습니다.');
+      } catch (_) {
+        setCloudStatus('☁️ 불러오기 실패', false);
+      }
+    }
+
+    async function syncAllToCloud() {
+      if (!currentUser) return alert('먼저 로그인하세요.');
+      const all = getAllData();
+      const dates = Object.keys(all);
+      setCloudStatus(`☁️ 업로드 중 (0/${dates.length})...`, false);
+      try {
+        await pushMetaToCloud();
+        let done = 0;
+        for (const dateStr of dates) {
+          await userLogsRef(currentUser.uid).doc(dateStr).set({
+            ...normalizeRecordSchema(all[dateStr], dateStr),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          done++;
+          setCloudStatus(`☁️ 업로드 중 (${done}/${dates.length})...`, false);
+        }
+        setCloudStatus(`☁️ 클라우드 동기화됨 (${done}일)`, true);
+        showToast(`${done}일치 기록을 클라우드에 올렸습니다.`);
+      } catch (_) {
+        setCloudStatus('☁️ 업로드 실패', false);
+      }
+    }
 
     function toggleSectionCard(cardId, btn) {
       const card = document.getElementById(cardId);
@@ -756,6 +930,19 @@
       refreshMealPresetDropdowns();
       renderCalendar();
       loadRecord();
+      auth.onAuthStateChanged(async (user) => {
+        currentUser = user;
+        const overlay = document.getElementById('authOverlay');
+        if (user) {
+          overlay.classList.add('hidden');
+          document.getElementById('userEmailLabel').textContent = user.email || '';
+          await pullAllFromCloud();
+        } else {
+          overlay.classList.remove('hidden');
+          document.getElementById('userEmailLabel').textContent = '';
+          setCloudStatus('☁️ 로그인 대기 중', false);
+        }
+      });
     };
 
     function expandFive(sel) { sel.size = 5; }
@@ -768,11 +955,11 @@
 
     function getAllData() { return JSON.parse(localStorage.getItem(MAIN_STORAGE_KEY) || '{}'); }
     function getPresets() { return JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); }
-    function savePresets(list) { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); }
+    function savePresets(list) { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); pushMetaToCloud(); }
     function getBooksCatalog() { return JSON.parse(localStorage.getItem(BOOKS_KEY) || '[]'); }
-    function saveBooksCatalog(list) { localStorage.setItem(BOOKS_KEY, JSON.stringify(list)); }
+    function saveBooksCatalog(list) { localStorage.setItem(BOOKS_KEY, JSON.stringify(list)); pushMetaToCloud(); }
     function getMealPresets() { return JSON.parse(localStorage.getItem(MEALS_KEY) || '[]'); }
-    function saveMealPresets(list) { localStorage.setItem(MEALS_KEY, JSON.stringify(list)); }
+    function saveMealPresets(list) { localStorage.setItem(MEALS_KEY, JSON.stringify(list)); pushMetaToCloud(); }
 
     function timeToMinutes(val) {
       if (!val) return null;
@@ -1405,13 +1592,14 @@
       calcSleepSummary();
     }
 
-    function saveRecord() {
+    async function saveRecord() {
       const record = collectCurrentFormData(), all = getAllData();
       all[selectedDate] = record; localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(all));
       lastSavedSnapshot = JSON.stringify(record);
       document.getElementById('saveBtn').className = 'btn-gray';
       updateSectionStatusPills(record);
       applySavedGrayStates(); renderCalendar(); calcSleepSummary();
+      await pushDayToCloud(selectedDate, record);
       showToast(`${selectedDate} 기록이 저장되었습니다.`);
     }
 
@@ -1452,23 +1640,25 @@
     }
 
     function exportJSON() {
-      const blob = new Blob([JSON.stringify({ schemaVersion: 'master-v12', exportedAt: new Date().toISOString(), logs: getAllData(), presets: getPresets(), booksCatalog: getBooksCatalog(), mealPresets: getMealPresets() }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ schemaVersion: 'firebase-v1', exportedAt: new Date().toISOString(), logs: getAllData(), presets: getPresets(), booksCatalog: getBooksCatalog(), mealPresets: getMealPresets() }, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `개인기록_전체백업_${todayStr}.json`; a.click(); URL.revokeObjectURL(url);
     }
 
     function importJSON(event) {
       const file = event.target.files[0]; if (!file) return;
       const reader = new FileReader();
-      reader.onload = e => {
+      reader.onload = async e => {
         try {
           const parsed = JSON.parse(e.target.result), merge = confirm('기존 기록과 합칠까요?\n[확인] 병합  [취소] 덮어쓰기');
           const merged = merge ? Object.assign({}, getAllData()) : {};
           Object.entries(parsed.logs || {}).forEach(([date, rec]) => { merged[date] = normalizeRecordSchema(rec, date); });
           localStorage.setItem(MAIN_STORAGE_KEY, JSON.stringify(merged));
-          if (Array.isArray(parsed.presets)) savePresets(parsed.presets);
-          if (Array.isArray(parsed.booksCatalog)) saveBooksCatalog(parsed.booksCatalog);
-          if (Array.isArray(parsed.mealPresets)) saveMealPresets(parsed.mealPresets);
-          refreshMealPresetDropdowns(); renderCalendar(); loadRecord(); showToast('백업 복원 완료.');
+          if (Array.isArray(parsed.presets)) localStorage.setItem(PRESET_KEY, JSON.stringify(parsed.presets));
+          if (Array.isArray(parsed.booksCatalog)) localStorage.setItem(BOOKS_KEY, JSON.stringify(parsed.booksCatalog));
+          if (Array.isArray(parsed.mealPresets)) localStorage.setItem(MEALS_KEY, JSON.stringify(parsed.mealPresets));
+          refreshMealPresetDropdowns(); renderCalendar(); loadRecord();
+          if (currentUser) await syncAllToCloud();
+          showToast('백업 복원 완료.');
         } catch (_) { alert('올바른 JSON 백업 파일이 아닙니다.'); }
         event.target.value = '';
       };
